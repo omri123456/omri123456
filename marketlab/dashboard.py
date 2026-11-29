@@ -64,6 +64,9 @@ def build(cfg: dict, paths: Paths, bundle: PanelBundle, pred: pd.DataFrame) -> d
                "weight_now": s["weight_now"], "weight_target": s["weight_target"], "p_up": s["p_up"],
                "p_usual": s.get("p_usual"), "score": s.get("score"), "horizon_days": s["horizon_days"],
                "equity": acc["equity"], "return_pct": acc["return_pct"], "index_return_pct": acc["index_return_pct"]}
+        for other in s.get("accounts", [])[1:2]:  # the second account, side by side
+            row.update({"equity_2": other["equity"], "return_pct_2": other["return_pct"], "weight_2": other["weight"],
+                        "target_weight_2": other.get("target_weight"), "title_2": other["title"]})
         written["signal"] = _write(folder, "signal", [row], origin + [{"label": "Input", "value": "state/latest_signal.json"}])
 
     # ------------------------------------------------------------------ stocks: breadth, today's setups, track record
@@ -153,8 +156,11 @@ def build(cfg: dict, paths: Paths, bundle: PanelBundle, pred: pd.DataFrame) -> d
     # ------------------------------------------------------------------ virtual account
     account = paper.load_state(paths.state)
     if account is not None:
+        second = paper.load_state(paths.state, "cnn_vol20")
+        other = {h["date"]: h for h in (second or {}).get("history", [])}
         written["paper"] = _write(folder, "paper", [
-            {"date": h["date"], "price": h["price"], "equity": h["equity"], "weight": h["weight"], "traded": bool(h.get("traded"))}
-            for h in account["history"]], origin + [{"label": "Input", "value": "state/paper_account.json"}])
+            {"date": h["date"], "price": h["price"], "equity": h["equity"], "weight": h["weight"], "traded": bool(h.get("traded")),
+             "equity_2": other.get(h["date"], {}).get("equity"), "weight_2": other.get(h["date"], {}).get("weight")}
+            for h in account["history"]], origin + [{"label": "Input", "value": "state/paper_account.json, state/paper_account_cnn_vol20.json"}])
     log.info("dashboard data: %s", ", ".join(sorted(written)))
     return written

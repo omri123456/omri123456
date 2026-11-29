@@ -50,3 +50,10 @@ def trend_rule(price: pd.Series, window: int = 200) -> pd.Series:
     """Classic timing benchmark: invested while the index is above its moving average."""
     average = price.rolling(window, min_periods=window).mean()
     return (price > average).astype(float).where(average.notna(), 1.0).rename("target_weight")
+
+
+def vol_target_scale(price: pd.Series, target: float, window: int = 20) -> pd.Series:
+    """Share of the position to keep so the index's recent volatility (annualised, last
+    `window` days, known at each close) would run at `target`. Never above 1 (no leverage)."""
+    realized = np.log(price.astype(float)).diff().rolling(window, min_periods=window).std() * np.sqrt(252.0)
+    return (target / realized).clip(upper=1.0).fillna(1.0).rename("vol_scale")

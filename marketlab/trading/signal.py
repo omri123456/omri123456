@@ -87,7 +87,7 @@ def append_row(path: Path, row: dict, key: str = "date") -> None:
 def save_signal(paths: Paths, signal: dict) -> None:
     paths.state.mkdir(parents=True, exist_ok=True)
     (paths.state / "latest_signal.json").write_text(json.dumps(signal, ensure_ascii=False, indent=1), encoding="utf-8")
-    flat = {k: v for k, v in signal.items() if k not in ("account", "breadth", "decision_he", "executes_at")}
+    flat = {k: v for k, v in signal.items() if k not in ("account", "accounts", "breadth", "decision_he", "executes_at")}
     flat["equity"] = signal["account"]["equity"]
     append_row(paths.state / "signals.csv", flat)
 
@@ -161,6 +161,10 @@ def describe(signal: dict) -> str:
                      f"(הרגיל של המודל בשנה האחרונה: {signal['p_usual']:.1%}, ציון {signal['score']:+.2f}).")
     acc = signal["account"]
     lines.append(f"החשבון הוירטואלי: {acc['equity']:,.0f}$ ({acc['return_pct']:+.2f}%, המדד {acc['index_return_pct']:+.2f}%).")
+    for a in signal.get("accounts", [])[1:]:
+        target = a.get("target_weight")
+        lines.append(f"{a['title']}: {a['equity']:,.0f}$ ({a['return_pct']:+.2f}%), חשיפה {a['weight']:.0%}"
+                     + (f", יעד {target:.0%}." if target is not None else "."))
     b = signal.get("breadth")
     if b:
         lines.append(f"רוחב שוק ({b['scanned']:,} מניות נזילות, סגירת {b['as_of']}): "

@@ -1,0 +1,140 @@
+{
+ "account": "cnn_vol20",
+ "title": "\u05d4\u05de\u05d5\u05d3\u05dc + \u05d9\u05e2\u05d3 \u05ea\u05e0\u05d5\u05d3\u05ea\u05d9\u05d5\u05ea 20%",
+ "vol_target": 0.2,
+ "opened_on": "2026-11-13",
+ "instrument": "NASDAQ100",
+ "initial_cash": 100000.0,
+ "broker": {
+  "cash": 56622.961472286974,
+  "cost_bps": 5.0,
+  "borrow_spread": 1.0,
+  "units": 1.5790578920595086,
+  "last_price": 26726.39,
+  "last_date": "2026-11-27",
+  "trades": [
+   {
+    "date": "2026-11-16",
+    "side": "BUY",
+    "price": 27197.15,
+    "value": 56594.08,
+    "units": 2.080882740694617,
+    "cost": 28.3,
+    "weight_after": 0.5659,
+    "equity_after": 100007.21,
+    "note": ""
+   },
+   {
+    "date": "2026-11-24",
+    "side": "SELL",
+    "price": 26214.17,
+    "value": -13154.92,
+    "units": -0.5018248486351083,
+    "cost": 6.58,
+    "weight_after": 0.4224,
+    "equity_after": 97996.43,
+    "note": ""
+   }
+  ],
+  "costs_paid": 34.87450096171381,
+  "interest_earned": 96.99411198629485
+ },
+ "pending": {
+  "decided_on": "2026-11-27",
+  "target_weight": 0.4142,
+  "p_up": 0.6247,
+  "horizon": 5
+ },
+ "history": [
+  {
+   "date": "2026-11-13",
+   "equity": 100000.0,
+   "weight": 0.0,
+   "price": 27943.74,
+   "cash": 100000.0,
+   "traded": false
+  },
+  {
+   "date": "2026-11-16",
+   "equity": 100007.20980929953,
+   "weight": 0.5659000000000001,
+   "price": 27197.15,
+   "cash": 43413.12977821693,
+   "traded": true,
+   "filled_decision": "2026-11-13"
+  },
+  {
+   "date": "2026-11-17",
+   "equity": 99605.82974779078,
+   "weight": 0.5640988897166365,
+   "price": 27001.78,
+   "cash": 43418.29177775768,
+   "traded": false,
+   "filled_decision": "2026-11-16"
+  },
+  {
+   "date": "2026-11-18",
+   "equity": 99849.1999218468,
+   "weight": 0.5651097602219441,
+   "price": 27116.26,
+   "cash": 43423.44249565899,
+   "traded": false,
+   "filled_decision": "2026-11-17"
+  },
+  {
+   "date": "2026-11-19",
+   "equity": 98607.47740056043,
+   "weight": 0.5595810088010891,
+   "price": 26517.05,
+   "cash": 43428.605721424225,
+   "traded": false,
+   "filled_decision": "2026-11-18"
+  },
+  {
+   "date": "2026-11-20",
+   "equity": 95516.14206030898,
+   "weight": 0.5452729913055523,
+   "price": 25028.98,
+   "cash": 43433.76956111822,
+   "traded": false,
+   "filled_decision": "2026-11-19"
+  },
+  {
+   "date": "2026-11-23",
+   "equity": 99104.68939512043,
+   "weight": 0.5615828898771825,
+   "price": 26746.1,
+   "cash": 43449.19152422814,
+   "traded": false,
+   "filled_decision": "2026-11-20"
+  },
+  {
+   "date": "2026-11-24",
+   "equity": 97996.42997701139,
+   "weight": 0.4224,
+   "price": 26214.17,
+   "cash": 56602.73795472178,
+   "traded": true,
+   "filled_decision": "2026-11-23"
+  },
+  {
+   "date": "2026-11-25",
+   "equity": 97739.06227676228,
+   "weight": 0.4208098793931592,
+   "price": 26046.9,
+   "cash": 56609.49926807747,
+   "traded": false,
+   "filled_decision": "2026-11-24"
+  },
+  {
+   "date": "2026-11-27",
+   "equity": 98825.4785280473,
+   "weight": 0.42704085711847056,
+   "price": 26726.39,
+   "cash": 56622.961472286974,
+   "traded": false,
+   "filled_decision": "2026-11-25"
+  }
+ ],
+ "processed_days": 9
+}

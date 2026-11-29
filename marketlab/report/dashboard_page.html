@@ -134,14 +134,15 @@
 
   <section id="paper">
     <h2>החשבון הוירטואלי</h2>
-    <p>100,000$ וירטואליים שעוקבים אחרי ההחלטות של המודל כל יום מסחר, מ-13.11.2026.</p>
+    <p>שני חשבונות של 100,000$ וירטואליים, שנפתחו באותו יום (13.11.2026) ורצים זה ליד זה. הראשון עושה מה שהמודל אומר. השני מקטין חשיפה כשהשוק סוער, כך שהתנודתיות שלו תהיה בערך 20% בשנה.</p>
     <div class="ml-tiles">
-      <div class="ml-tile"><span class="ml-tile-label">שווי החשבון</span><span class="ml-tile-value" data-draw="paper-equity" data-source="signal" data-field="equity" data-row="0">—</span><span class="ml-tile-note">אחרי עלויות וריבית</span></div>
-      <div class="ml-tile"><span class="ml-tile-label">תשואה מאז הפתיחה</span><span class="ml-tile-value" data-draw="paper-ret" data-source="signal" data-field="return_pct" data-row="0">—</span><span class="ml-tile-note">המדד באותה תקופה: <span class="ml-num" data-draw="paper-index" data-source="signal" data-field="index_return_pct" data-row="0">—</span></span></div>
+      <div class="ml-tile"><span class="ml-tile-label">המודל</span><span class="ml-tile-value" data-draw="paper-equity" data-source="signal" data-field="equity" data-row="0">—</span><span class="ml-tile-note">מאז הפתיחה: <span class="ml-num" data-draw="paper-ret" data-source="signal" data-field="return_pct" data-row="0">—</span>, חשיפה <span class="ml-num" data-draw="weight-now-2a" data-source="signal" data-field="weight_now" data-row="0">—</span></span></div>
+      <div class="ml-tile"><span class="ml-tile-label">המודל + יעד תנודתיות 20%</span><span class="ml-tile-value" data-draw="paper-equity-2" data-source="signal" data-field="equity_2" data-row="0">—</span><span class="ml-tile-note">מאז הפתיחה: <span class="ml-num" data-draw="paper-ret-2" data-source="signal" data-field="return_pct_2" data-row="0">—</span>, חשיפה <span class="ml-num" data-draw="paper-weight-2" data-source="signal" data-field="weight_2" data-row="0">—</span></span></div>
+      <div class="ml-tile"><span class="ml-tile-label">המדד באותה תקופה</span><span class="ml-tile-value" data-draw="paper-index" data-source="signal" data-field="index_return_pct" data-row="0">—</span><span class="ml-tile-note">מהסגירה של יום הפתיחה</span></div>
     </div>
     <div class="ml-scroll">
       <table data-source="paper" data-row-key="date">
-        <thead><tr><th data-field="date">יום</th><th data-field="price">NASDAQ-100</th><th data-field="equity">שווי החשבון</th><th data-field="weight">חשיפה</th></tr></thead>
+        <thead><tr><th data-field="date">יום</th><th data-field="price">NASDAQ-100</th><th data-field="equity">המודל</th><th data-field="weight">חשיפה</th><th data-field="equity_2">+ יעד תנודתיות</th><th data-field="weight_2">חשיפה</th></tr></thead>
         <tbody data-draw="paper-rows"></tbody>
       </table>
     </div>
@@ -233,6 +234,10 @@
   dash.draw('score', (el) => { const s = M.first('signal'); M.put(el, s && s.score != null ? M.sgn2(s.score) : null); });
   dash.draw('paper-equity', (el) => { const s = M.first('signal'); M.put(el, s ? '$' + M.num0(s.equity) : null); });
   dash.draw('paper-ret', (el) => { const s = M.first('signal'); M.put(el, s ? d3.format('+.2f')(s.return_pct) + '%' : null); });
+  dash.draw('paper-equity-2', (el) => { const s = M.first('signal'); M.put(el, s && s.equity_2 != null ? '$' + M.num0(s.equity_2) : null); });
+  dash.draw('paper-ret-2', (el) => { const s = M.first('signal'); M.put(el, s && s.return_pct_2 != null ? d3.format('+.2f')(s.return_pct_2) + '%' : null); });
+  dash.draw('paper-weight-2', (el) => { const s = M.first('signal'); M.put(el, s && s.weight_2 != null ? M.pct0(s.weight_2) : null); });
+  dash.draw('weight-now-2a', (el) => { const s = M.first('signal'); M.put(el, s ? M.pct0(s.weight_now) : null); });
   dash.draw('paper-index', (el) => { const s = M.first('signal'); M.put(el, s ? d3.format('+.2f')(s.index_return_pct) + '%' : null); });
 
   // ---------------------------------------------------------------- outlook
@@ -405,6 +410,7 @@
       const tr = document.createElement('tr');
       M.cell(tr, M.fmtDate(M.parse(d.date)), 'ml-n'); M.cell(tr, M.num2(d.price), 'ml-n');
       M.cell(tr, '$' + M.num0(d.equity), 'ml-n'); M.cell(tr, M.pct0(d.weight), 'ml-n');
+      M.cell(tr, d.equity_2 == null ? null : '$' + M.num0(d.equity_2), 'ml-n'); M.cell(tr, d.weight_2 == null ? null : M.pct0(d.weight_2), 'ml-n');
       el.appendChild(tr);
     });
   });

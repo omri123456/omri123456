@@ -122,5 +122,8 @@
    "filled_decision": "2026-11-25"
   }
  ],
- "processed_days": 3
+ "processed_days": 0,
+ "account": "main",
+ "title": "\u05d4\u05de\u05d5\u05d3\u05dc",
+ "vol_target": null
 }

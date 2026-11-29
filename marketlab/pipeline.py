@@ -289,19 +289,35 @@ def extend_predictions(cfg: dict, paths: Paths, bundle: PanelBundle) -> pd.DataF
 
 def do_paper(cfg: dict, paths: Paths, action: str = "step", start: str | None = None,
              force: bool = False) -> dict:
+    """Step (or open) every virtual account in trading.accounts. Returns the main account's summary."""
     _, bundle = load_bundle(cfg, paths)
     pred = extend_predictions(cfg, paths, bundle)
-    state = paper.load_state(paths.state)
-    if action == "init" or state is None:
-        if state is not None and not force:
-            raise RuntimeError("a paper account already exists; pass --force to start over")
-        state = paper.init_account(bundle, pred, cfg, paths.state, start)
-    elif action == "step":
-        state = paper.advance(bundle, pred, cfg, state)
-        paper.save_state(paths.state, state)
-    info = paper.summary(state)
-    log.info("paper account: %s", json.dumps(info, default=str))
-    return info
+    accounts = cfg["trading"].get("accounts") or {paper.MAIN_ACCOUNT: {"vol_target": None}}
+    main_info = None
+    for name, spec in accounts.items():
+        state = paper.load_state(paths.state, name)
+        if name == paper.MAIN_ACCOUNT and action == "init":
+            if state is not None and not force:
+                raise RuntimeError("a paper account already exists; pass --force to start over")
+            state = None
+        if state is None:
+            opened = start
+            main = paper.load_state(paths.state, paper.MAIN_ACCOUNT)
+            if name != paper.MAIN_ACCOUNT and main is not None:
+                opened = main["opened_on"]  # side by side from the same first day
+            state = paper.init_account(bundle, pred, cfg, paths.state, opened, name=name,
+                                       vol_target=spec.get("vol_target"), title=spec.get("title"))
+        elif action == "step":
+            state.setdefault("account", name)
+            state.setdefault("title", spec.get("title", name))
+            state.setdefault("vol_target", spec.get("vol_target"))
+            state = paper.advance(bundle, pred, cfg, state)
+            paper.save_state(paths.state, state, name)
+        info = paper.summary(state)
+        log.info("paper account %s: %s", name, json.dumps(info, default=str))
+        if name == paper.MAIN_ACCOUNT:
+            main_info = info
+    return main_info
 
 
 def do_signal(cfg: dict, paths: Paths, scan: bool = True) -> dict:
@@ -322,6 +338,15 @@ def do_signal(cfg: dict, paths: Paths, scan: bool = True) -> dict:
     raw, _ = load_bundle(cfg, paths)
     target = cfg["project"]["target"]
     result["provisional_close"] = result["date"] in raw.provisional.get(target, [])
+    result["accounts"] = []
+    for name, spec in (cfg["trading"].get("accounts") or {}).items():
+        st = paper.load_state(paths.state, name)
+        if st is None:
+            continue
+        info = paper.summary(st)
+        result["accounts"].append({"name": name, "title": spec.get("title", name), "equity": info["equity"],
+                                   "return_pct": info["return_pct"], "weight": info["weight"],
+                                   "target_weight": (info.get("pending") or {}).get("target_weight")})
     sig.save_signal(paths, result)
     return result
 

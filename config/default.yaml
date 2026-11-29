@@ -117,3 +117,9 @@ trading:
   rebalance_band: 0.10       # do not trade unless the target weight moves by more than this
   signal_smooth: 3           # average the signal over this many days
   cash_rate_series: DGS3MO   # interest earned on idle cash
+  # Virtual accounts that run side by side. main follows the model alone; the others add an
+  # overlay. A new account opens on the main account's opening day, replaying the same live
+  # predictions, so the two start from the same point.
+  accounts:
+    main: {title: "המודל", vol_target: null}
+    cnn_vol20: {title: "המודל + יעד תנודתיות 20%", vol_target: 0.20}

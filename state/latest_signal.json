@@ -134,5 +134,23 @@
    }
   ]
  },
- "provisional_close": false
+ "provisional_close": false,
+ "accounts": [
+  {
+   "name": "main",
+   "title": "המודל",
+   "equity": 98254.85,
+   "return_pct": -1.745,
+   "weight": 1.0,
+   "target_weight": 1.0
+  },
+  {
+   "name": "cnn_vol20",
+   "title": "המודל + יעד תנודתיות 20%",
+   "equity": 98825.48,
+   "return_pct": -1.175,
+   "weight": 0.427,
+   "target_weight": 0.4142
+  }
+ ]
 }
