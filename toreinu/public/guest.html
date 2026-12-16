@@ -10,6 +10,11 @@
 section{margin-top:18px}
 #nameGate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:16px;z-index:5}
 #nameGate[hidden]{display:none}
+#lyricsBox{background:#0000002e;border-radius:16px;padding:6px 10px;margin-top:14px}
+#lyricsBox[hidden]{display:none}
+#lyricsBox .klist div{color:#ffffffa0}
+#lyricsBox .klist div.on{color:#fff}
+#lyricsBox .kmsg{color:#ffe9ef}
 </style>
 </head>
 <body>
@@ -27,7 +32,13 @@ section{margin-top:18px}
 <div class="wrap">
   <div class="top"><div class="brand">תורנו<b>.</b></div><span class="chip" id="roomChip">…</span></div>
 
-  <div class="now" id="now"></div>
+  <div class="now"><div id="nowInfo"></div><div id="lyricsBox" hidden><div id="lyrics"></div></div></div>
+
+  <section class="panel" id="vibeBox" hidden>
+    <h2 style="margin-bottom:4px">האווירה כאן</h2>
+    <p class="mute small" id="vibeText" style="margin:0 0 10px"></p>
+    <div class="strip" id="vibeFaces"></div>
+  </section>
 
   <section class="panel">
     <h2>הוספת שיר</h2>
@@ -54,14 +65,16 @@ section{margin-top:18px}
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/common.js"></script>
+<script src="/karaoke.js"></script>
 <script>
 {
   const code = location.pathname.split('/').pop().toUpperCase();
   const uid = T.userId();
   const $ = (id) => document.getElementById(id);
-  let state = null, genres = {};
+  let state = null, meta = {}, showLyrics = T.store.get('toreinu:lyrics') !== '0', facesKey = '';
   const socket = io();
-  T.meta.then((m) => { genres = m.genres; render(); });
+  const kara = Karaoke($('lyrics'));
+  T.meta.then((m) => { meta = m; render(); });
 
   const join = (name) => new Promise((res) => socket.emit('join', { code, userId: uid, name }, res));
   $('nm').value = T.store.get('toreinu:name') || '';
@@ -77,9 +90,8 @@ section{margin-top:18px}
   // חיבור מחדש (למשל אחרי שהטלפון נכנס לשינה)
   socket.on('connect', () => { if ($('nameGate').hidden) join(T.store.get('toreinu:name')); });
 
-  const sb = T.searchBox({
-    form: $('sf'), input: $('q'), results: $('results'),
-    getRules: () => state?.rules,
+  T.searchBox({
+    form: $('sf'), input: $('q'), results: $('results'), room: code,
     onAdd: (song, btn) => {
       btn.disabled = true;
       socket.emit('add', { key: song.key }, (r) => {
@@ -90,7 +102,8 @@ section{margin-top:18px}
     },
   });
 
-  socket.on('state', (s) => { state = s; render(); sb.redraw(); });
+  socket.on('state', (s) => { state = s; render(); });
+  socket.on('pos', ({ id, t, playing }) => kara.pos(id, t, playing));
 
   const item = (i) => `<li class="song">${T.art(i.song)}<div><div class="t">${T.esc(i.song.title)}</div>
     <div class="a">${T.esc(i.song.artist)} · ${i.mine ? 'שלך' : 'הוסיף/ה ' + T.esc(i.by)}</div></div>
@@ -98,27 +111,49 @@ section{margin-top:18px}
     <span class="score">${i.score}</span>
     <button class="down ${i.myVote < 0 ? 'on' : ''}" data-v="-1" data-id="${i.id}" aria-label="לא בשבילי">▼</button></div></li>`;
 
+  function renderVibe() {
+    const r = state.rules;
+    $('vibeBox').hidden = !r.vibes.length;
+    if (!r.vibes.length || !meta.vibes) return;
+    $('vibeText').textContent = r.vibes.map((v) => meta.vibeLabel[v]).join(' · ');
+    // האמנים שהמארח בחר קודם, אחר כך שאר האמנים באותן אווירות
+    const names = [...r.pickedArtists];
+    for (const v of meta.vibes) if (r.vibes.includes(v.id)) for (const a of v.artists) if (!names.includes(a.name) && !names.includes(a.en)) names.push(a.name);
+    const shown = names.filter((n) => !r.blockArtists.includes(n)).slice(0, 24);
+    const key = shown.join('|');
+    if (key === facesKey) return; // לא בונים מחדש את התמונות בכל עדכון
+    facesKey = key;
+    $('vibeFaces').innerHTML = shown.map((n) => `<button class="face" data-search="${T.esc(n)}" aria-label="חיפוש ${T.esc(n)}"><img alt="" src="${T.face(n)}" loading="lazy">${T.esc(n)}</button>`).join('');
+  }
+
   function render() {
     if (!state) return;
     $('roomChip').textContent = `${state.name} · ${state.code} · ${state.online} מחוברים`;
     $('gateTitle').textContent = `מצטרפים ל${state.name}`;
     const n = state.now;
-    $('now').innerHTML = n
+    $('nowInfo').innerHTML = n
       ? `<div class="small" style="opacity:.85">מתנגן עכשיו · ${T.esc(n.by)}</div><div class="t">${T.esc(n.song.title)}</div><div class="a">${T.esc(n.song.artist)}</div>
          <div class="row" style="margin-top:12px"><button id="skipBtn" style="background:#ffffff26;color:#fff">${n.mySkip ? 'ביטול דילוג' : 'דלגו על השיר'}</button>
+         <button id="lyrBtn" style="background:#ffffff26;color:#fff">${showLyrics ? 'הסתרת מילים' : 'מילים 🎤'}</button>
          <span class="small">${n.skips}/${state.threshold} רוצים לדלג</span></div>`
       : '<div class="t">שקט כרגע</div><div class="a">הוסיפו את השיר הראשון 👇</div>';
+    $('lyricsBox').hidden = !n || !showLyrics;
+    kara.setNow(n, state.lyricsOffset);
     $('queue').innerHTML = state.queue.length ? state.queue.map(item).join('') : '<li class="empty">התור ריק. זה הזמן שלך</li>';
     $('qcount').textContent = state.queue.length ? `${state.queue.length} שירים` : '';
     $('mineBox').hidden = !state.pending.length;
     $('pending').innerHTML = state.pending.map((i) => `<li class="song">${T.art(i.song)}<div><div class="t">${T.esc(i.song.title)}</div><div class="a">${T.esc(i.song.artist)}</div></div><span class="chip warn">ממתין</span></li>`).join('');
-    $('rules').innerHTML = T.rulesText(state.rules, genres).map((x) => `<li>${T.esc(x)}</li>`).join('');
+    $('rules').innerHTML = T.rulesText(state.rules, meta).map((x) => `<li>${T.esc(x)}</li>`).join('');
+    renderVibe();
   }
 
   document.addEventListener('click', (e) => {
     const v = e.target.closest('[data-v]');
     if (v) socket.emit('vote', { id: v.dataset.id, v: +v.dataset.v });
     if (e.target.id === 'skipBtn') socket.emit('skip');
+    if (e.target.id === 'lyrBtn') { showLyrics = !showLyrics; T.store.set('toreinu:lyrics', showLyrics ? '1' : '0'); render(); }
+    const f = e.target.closest('[data-search]');
+    if (f) { $('q').value = f.dataset.search; $('sf').requestSubmit(); $('sf').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
 
   // אם כבר נכנסנו פעם, מצטרפים אוטומטית

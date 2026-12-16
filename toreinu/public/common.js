@@ -17,7 +17,11 @@ T.userId = () => {
   return id;
 };
 
-T.meta = fetch('/api/meta').then((r) => r.json());
+T.meta = fetch('/api/meta').then((r) => r.json()).then((m) => {
+  m.vibeLabel = Object.fromEntries(m.vibes.map((v) => [v.id, v.label]));
+  return m;
+});
+T.face = (name) => `/api/artist-image?name=${encodeURIComponent(name)}`;
 
 T.fmt = (sec) => {
   if (!sec && sec !== 0) return '';
@@ -41,40 +45,27 @@ T.toast = (msg, bad) => {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3800);
 };
 
-// אותה בדיקה כמו בשרת, כדי להראות לאורח מראש אם השיר יעבור. השרת הוא שמחליט.
-T.check = (rules, song, genres) => {
-  if (!rules) return { ok: true };
-  if (rules.noExplicit && song.explicit) return { ok: false, reason: 'מילים בוטות' };
-  if (rules.maxMinutes && song.durationSec > rules.maxMinutes * 60) return { ok: false, reason: `ארוך מ-${rules.maxMinutes} דק'` };
-  if (song.year && rules.minYear && song.year < rules.minYear) return { ok: false, reason: `כאן רק מ-${rules.minYear}` };
-  if (song.year && rules.maxYear && song.year > rules.maxYear) return { ok: false, reason: `כאן רק עד ${rules.maxYear}` };
-  if (song.genre && rules.genres.length && !rules.genres.includes(song.genre)) {
-    return { ok: false, reason: `${genres?.[song.genre] || song.genre} לא כאן` };
-  }
-  const unknown = (!song.year && (rules.minYear || rules.maxYear)) || (!song.genre && rules.genres.length) || (rules.noExplicit && song.explicit == null);
-  if (rules.approval === 'all' || (unknown && rules.approval === 'unknown')) return { ok: true, approval: true };
-  return { ok: true };
-};
-
 T.art = (song) => song.artwork
   ? `<div class="art"><img alt="" src="${T.esc(song.artwork)}" loading="lazy"></div>`
   : `<div class="art" aria-hidden="true">${T.esc((song.title || '?').trim()[0])}</div>`;
 
-T.chips = (song, genres) => [
+T.chips = (song, meta, vibes) => [
   song.year ? `<span class="chip">${song.year}</span>` : '',
-  song.genre ? `<span class="chip">${T.esc(genres?.[song.genre] || song.genre)}</span>` : '',
+  vibes?.length ? `<span class="chip">${T.esc(meta?.vibeLabel?.[vibes[0]] || '')}</span>`
+    : song.genre ? `<span class="chip">${T.esc(meta?.genres?.[song.genre] || song.genre)}</span>` : '',
   song.explicit ? '<span class="chip bad">בוטה</span>' : '',
   song.durationSec ? `<span class="chip">${T.fmt(song.durationSec)}</span>` : '',
   song.source === 'youtube' ? '<span class="chip">יוטיוב</span>' : '',
 ].join('');
 
-T.rulesText = (r, genres) => {
+T.rulesText = (r, meta) => {
   if (!r) return [];
   const out = [];
   if (r.minYear && r.maxYear) out.push(`שירים מ-${r.minYear} עד ${r.maxYear}`);
   else if (r.minYear) out.push(`שירים מ-${r.minYear} והלאה`);
   else if (r.maxYear) out.push(`שירים עד ${r.maxYear}`);
-  if (r.genres.length) out.push(r.genres.map((g) => genres?.[g] || g).join(' · '));
+  if (r.vibes.length) out.push(`אווירה: ${r.vibes.map((v) => meta?.vibeLabel?.[v] || v).join(' · ')}`);
+  if (r.blockArtists.length) out.push(`לא מתנגנים כאן: ${r.blockArtists.join(', ')}`);
   if (r.noExplicit) out.push('בלי מילים בוטות');
   if (r.maxMinutes) out.push(`עד ${r.maxMinutes} דקות לשיר`);
   out.push(`עד ${r.maxPerUser} שירים בתור לכל אחד`);
@@ -83,26 +74,27 @@ T.rulesText = (r, genres) => {
 };
 
 // רשימת תוצאות חיפוש עם כפתור הוספה.
-T.searchBox = ({ form, input, results, getRules, onAdd }) => {
+T.searchBox = ({ form, input, results, room, onAdd }) => {
   let last = [];
-  const draw = (genres) => {
+  const draw = (meta) => {
     if (!last.length) { results.innerHTML = '<li class="empty">לא נמצאו שירים</li>'; return; }
     results.innerHTML = last.map((s, i) => {
-      const c = T.check(getRules(), s, genres);
+      const v = s.verdict || { ok: true };
+      const c = { ok: v.ok, approval: v.needsApproval, reason: v.reason };
       return `<li class="song">${T.art(s)}<div><div class="t">${T.esc(s.title)}</div><div class="a">${T.esc(s.artist)}</div>
-        <div class="meta">${T.chips(s, genres)}${c.ok ? (c.approval ? '<span class="chip warn">באישור המארח</span>' : '') : `<span class="chip bad">✕ ${T.esc(c.reason)}</span>`}</div></div>
+        <div class="meta">${T.chips(s, meta, s.vibes)}${c.ok ? (c.approval ? '<span class="chip warn">באישור המארח</span>' : '') : ''}</div>${c.ok ? '' : `<div class="why">✕ ${T.esc(c.reason)}</div>`}</div>
         <button class="${c.ok ? 'primary' : 'ghost'}" data-i="${i}" aria-label="הוספה לתור: ${T.esc(s.title)}">+ לתור</button></li>`;
     }).join('');
   };
-  let genresCache = {};
-  T.meta.then((m) => { genresCache = m.genres; });
+  let metaCache = {};
+  T.meta.then((m) => { metaCache = m; });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     results.innerHTML = '<li class="empty">מחפש…</li>';
     try {
-      const data = await fetch(`/api/search?q=${encodeURIComponent(input.value)}`).then((r) => r.json());
+      const data = await fetch(`/api/search?q=${encodeURIComponent(input.value)}${room ? `&room=${room}` : ''}`).then((r) => r.json());
       last = data.results || [];
-      draw(genresCache);
+      draw(metaCache);
       if (data.source === 'demo') T.toast('אין חיבור לחיפוש אמיתי: מוצג קטלוג הדגמה');
     } catch {
       results.innerHTML = '<li class="empty">החיפוש נכשל. נסו שוב</li>';
@@ -112,5 +104,5 @@ T.searchBox = ({ form, input, results, getRules, onAdd }) => {
     const b = e.target.closest('button[data-i]');
     if (b) onAdd(last[+b.dataset.i], b);
   });
-  return { redraw: () => last.length && draw(genresCache) };
+  return { redraw: () => last.length && draw(metaCache) };
 };

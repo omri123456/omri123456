@@ -6,8 +6,11 @@ const path = require('path');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { Room, makeCode } = require('./lib/room');
-const { GENRES, PRESETS } = require('./lib/rules');
+const { GENRES, PRESETS, checkSong } = require('./lib/rules');
 const { search, getSong, resolveVideo } = require('./lib/search');
+const { VIBES, ARTISTS, vibesOf } = require('./lib/vibes');
+const { lyricsFor } = require('./lib/lyrics');
+const { artistImage } = require('./lib/images');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -35,7 +38,21 @@ function publicBase(req) {
   return `${proto}://${fixed}`;
 }
 
-app.get('/api/meta', (req, res) => res.json({ genres: GENRES, presets: PRESETS, youtubeKey: !!process.env.YOUTUBE_API_KEY }));
+app.get('/api/meta', (req, res) => res.json({
+  genres: GENRES,
+  presets: PRESETS,
+  youtubeKey: !!process.env.YOUTUBE_API_KEY,
+  vibes: VIBES.map((v) => ({ id: v.id, label: v.label, artists: v.artists.map(([name, en]) => ({ name, en: en || name })) })),
+}));
+
+// תמונת אמן: מ-Deezer אם אפשר, אחרת עיגול עם ראשי תיבות.
+app.get('/api/artist-image', async (req, res) => {
+  const name = String(req.query.name || '').slice(0, 60);
+  const known = ARTISTS.find((a) => a.name === name || a.en === name);
+  const img = await artistImage(name, known?.en);
+  if (img.url) return res.redirect(302, img.url);
+  res.set('Cache-Control', 'public, max-age=3600').type('image/svg+xml').send(img.svg);
+});
 
 app.post('/api/rooms', (req, res) => {
   const code = makeCode(new Set(rooms.keys()));
@@ -52,7 +69,13 @@ app.get('/api/rooms/:code/qr', async (req, res) => {
 });
 
 app.get('/api/search', async (req, res) => {
-  res.json(await search(req.query.q));
+  const out = await search(req.query.q);
+  const room = rooms.get(String(req.query.room || '').toUpperCase());
+  // כל תוצאה מגיעה עם האווירה שלה ועם התשובה "ייכנס / לא ייכנס ולמה" לפי כללי החדר
+  res.json({
+    ...out,
+    results: out.results.map((song) => ({ ...song, vibes: vibesOf(song), verdict: room ? checkSong(room.rules, song) : { ok: true } })),
+  });
 });
 
 // כל משתתף מקבל תצוגה משלו (ההצבעות שלו, השירים שלו).
@@ -67,6 +90,12 @@ async function startNext(room) {
   const now = room.next();
   if (now) await resolveVideo(now.song);
   broadcast(room);
+  if (!now) return;
+  const lyrics = await lyricsFor(now.song);
+  if (room.now === now) {
+    now.lyrics = lyrics || { synced: false, lines: [], plain: '', missing: true };
+    broadcast(room);
+  }
 }
 
 io.on('connection', (socket) => {
@@ -127,6 +156,21 @@ io.on('connection', (socket) => {
     if (!room.now) startNext(room); else broadcast(room);
   }));
   socket.on('host:remove', host((room, { id }) => { room.remove(id); broadcast(room); }));
+  socket.on('host:block', host((room, { id }) => {
+    const wasNow = room.now?.id === id;
+    if (room.blockArtist(id) && wasNow) startNext(room); else broadcast(room);
+  }));
+  socket.on('host:offset', host((room, { delta }) => {
+    const d = Number(delta);
+    if (Number.isFinite(d)) room.lyricsOffset = Math.max(-30, Math.min(30, Math.round((room.lyricsOffset + d) * 10) / 10));
+    broadcast(room);
+  }));
+  // המארח מדווח איפה השיר נמצא (שניות), והאורחים מסנכרנים אליו את המילים.
+  // null = אין זמן אמין (קטע של 30 שניות), אז המילים מוצגות בלי סנכרון.
+  socket.on('host:pos', host((room, { id, t, playing }) => {
+    if (room.now?.id !== id) return;
+    socket.to(room.code).emit('pos', { id, t: Number.isFinite(t) ? t : null, playing: playing !== false });
+  }));
   socket.on('host:mode', host((room, { mode }) => { room.setMode(mode); broadcast(room); }));
   socket.on('host:rules', host((room, { rules }) => { room.setRules(rules); broadcast(room); }));
 

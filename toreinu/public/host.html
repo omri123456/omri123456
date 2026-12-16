@@ -16,8 +16,6 @@
 @media(max-width:520px){.join{grid-template-columns:minmax(0,1fr)}}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .form .full{grid-column:1/-1}
-.genres{display:flex;flex-wrap:wrap;gap:6px}
-.genres label{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border-radius:99px;padding:6px 12px;color:var(--ink);font-size:14px;margin:0;cursor:pointer}
 .check{display:flex;align-items:center;gap:8px;color:var(--ink)}
 input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
 .hostbtns{display:flex;gap:6px}
@@ -26,6 +24,13 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
 </style>
 </head>
 <body>
+<div id="karaoke" hidden>
+  <div class="row"><div class="grow"><div class="t" id="kTitle" style="font-size:22px"></div><div class="a" id="kArtist"></div></div>
+    <button class="ghost" id="kClose">סגירה</button></div>
+  <div id="kbig"></div>
+  <div class="row" style="justify-content:center"><span class="mute small">המילים לא בזמן?</span>
+    <button class="ghost" data-off="-0.5">מוקדם יותר ‎−0.5</button><span id="kOff" class="chip"></span><button class="ghost" data-off="0.5">מאוחר יותר ‎+0.5</button></div>
+</div>
 <div id="unlock"><div class="panel" style="text-align:center;max-width:380px">
   <h2>החדר פתוח</h2><p class="mute">המכשיר הזה מנגן את המוזיקה. חברו אותו לרמקול ולחצו כדי לאפשר צליל.</p>
   <button class="primary" id="unlockBtn" style="width:100%">הפעלת צליל</button></div></div>
@@ -65,13 +70,19 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
           <button class="ghost" id="copy" style="width:100%;margin-top:8px">העתקת קישור</button></div>
       </div>
 
+      <section class="panel">
+        <h2 style="margin-bottom:4px">האווירה</h2>
+        <p class="mute small" style="margin:0">בחרו אמנים שמתאימים למקום. כל אמן פותח את כל האווירה שלו, ושירים מאווירות אחרות לא נכנסים.</p>
+        <div class="summary" id="vibeSummary"></div>
+        <div id="picker"></div>
+      </section>
+
       <form class="panel" id="rulesForm">
         <h2>כללי האווירה</h2>
         <div class="form">
           <div class="full"><label for="mode">תבנית</label><select id="mode"></select></div>
           <div><label for="minYear">משנה</label><input id="minYear" type="number" inputmode="numeric" placeholder="כל השנים"></div>
           <div><label for="maxYear">עד שנה</label><input id="maxYear" type="number" inputmode="numeric" placeholder="כל השנים"></div>
-          <div class="full"><label>ז'אנרים מותרים (בלי סימון = הכול)</label><div class="genres" id="genres"></div></div>
           <div><label for="maxPerUser">שירים בתור לאדם</label><input id="maxPerUser" type="number" min="1" max="20"></div>
           <div><label for="maxMinutes">אורך מקסימלי (דקות)</label><input id="maxMinutes" type="number" min="1" placeholder="ללא"></div>
           <div><label for="approval">אישור מארח</label><select id="approval"><option value="off">בלי אישור</option><option value="unknown">רק לשירים בלי נתונים</option><option value="all">לכל שיר</option></select></div>
@@ -86,6 +97,7 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/common.js"></script>
+<script src="/karaoke.js"></script>
 <script>
 {
   const p = new URLSearchParams(location.search);
@@ -93,7 +105,9 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
   const key = p.get('key') || T.store.get(`toreinu:host:${code}`);
   const uid = T.userId();
   const $ = (id) => document.getElementById(id);
-  let state = null, genres = {}, presets = {}, playingId = null, ytPlayer = null, timer = null, rulesDirty = false;
+  let state = null, meta = {}, presets = {}, playingId = null, ytPlayer = null, timer = null, rulesDirty = false;
+  let picked = null, pickerBuilt = false, saveTimer = null;
+  const kara = Karaoke($('kbig'), { big: true });
   const socket = io();
   const emit = (ev, data) => new Promise((res) => socket.emit(ev, data, res));
 
@@ -104,9 +118,11 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
   });
 
   T.meta.then((m) => {
-    genres = m.genres; presets = m.presets;
+    meta = m; presets = m.presets;
     $('mode').innerHTML = Object.entries(presets).map(([k, v]) => `<option value="${k}">${T.esc(v.label)}</option>`).join('');
-    $('genres').innerHTML = Object.entries(genres).map(([k, v]) => `<label><input type="checkbox" value="${k}"> ${T.esc(v)}</label>`).join('');
+    $('picker').innerHTML = m.vibes.map((v) => `<div class="vibe"><h3>${T.esc(v.label)}</h3><div class="faces">${v.artists.map((a) =>
+      `<button type="button" class="face" data-artist="${T.esc(a.name)}" data-vibe="${v.id}" aria-pressed="false"><img alt="" src="${T.face(a.name)}" loading="lazy">${T.esc(a.name)}</button>`).join('')}</div></div>`).join('');
+    pickerBuilt = true;
     fillRules();
   });
 
@@ -116,10 +132,10 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
     $('copy').onclick = () => navigator.clipboard.writeText(d.url).then(() => T.toast('הקישור הועתק'), () => T.toast(d.url));
   });
 
-  socket.on('state', (s) => { state = s; render(); play(); sb.redraw(); });
+  socket.on('state', (s) => { state = s; render(); play(); });
 
-  const sb = T.searchBox({
-    form: $('sf'), input: $('q'), results: $('results'), getRules: () => null,
+  T.searchBox({
+    form: $('sf'), input: $('q'), results: $('results'),
     onAdd: (song) => socket.emit('add', { key: song.key }, (r) => T.toast(r.ok ? `נוסף: ${song.title}` : r.reason, !r.ok)),
   });
 
@@ -133,6 +149,18 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
   audio.addEventListener('ended', () => ended());
   const ended = () => { if (playingId) socket.emit('host:ended', { id: playingId }); };
 
+  // כל שנייה: איפה השיר נמצא, לקריוקי אצל המארח ואצל כולם
+  let source = null;
+  setInterval(() => {
+    const n = state?.now;
+    if (!n || n.id !== playingId) return;
+    let t = null, playing = true;
+    if (source === 'yt' && ytPlayer?.getCurrentTime) { t = ytPlayer.getCurrentTime(); playing = ytPlayer.getPlayerState() === 1; }
+    else if (source === 'timer') t = (Date.now() - n.startedAt) / 1000;
+    kara.pos(n.id, t, playing);
+    socket.emit('host:pos', { id: n.id, t, playing });
+  }, 1000);
+
   async function play() {
     const n = state?.now;
     if ((n?.id || null) === playingId) return;
@@ -142,6 +170,7 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
     $('player').classList.toggle('on', !!n?.song.videoId);
     if (!n) return;
     const s = n.song;
+    source = s.videoId ? 'yt' : s.previewUrl ? 'preview' : 'timer';
     if (s.videoId) {
       await loadYT();
       if (!ytPlayer) {
@@ -166,7 +195,8 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
 
   const row = (i, btns) => `<li class="song">${T.art(i.song)}<div><div class="t">${T.esc(i.song.title)}</div>
     <div class="a">${[i.song.artist, i.by].filter(Boolean).map(T.esc).join(' · ')}${i.score ? ` · ${i.score > 0 ? '+' : ''}${i.score}` : ''}</div>
-    <div class="meta">${T.chips(i.song, genres)}</div></div><div class="hostbtns">${btns}</div></li>`;
+    <div class="meta">${T.chips(i.song, meta, i.vibes)}</div></div><div class="hostbtns">${btns}</div></li>`;
+  const blockBtn = (i) => i.song.artist ? `<button class="ghost" data-act="block" data-id="${i.id}" title="לא לנגן את האמן הזה כאן" aria-label="חסימת ${T.esc(i.song.artist)}">🚫</button>` : '';
 
   function render() {
     if (!state) return;
@@ -177,37 +207,81 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
     $('now').innerHTML = n
       ? `<div class="small" style="opacity:.85">מתנגן עכשיו · הוסיף/ה ${T.esc(n.by)} · ${mode}</div><div class="t">${T.esc(n.song.title)}</div><div class="a">${T.esc(n.song.artist)}</div>
          <div class="bar"><i></i></div><div class="row small" style="margin-top:10px"><span id="elapsed" class="grow"></span><span>${n.skips}/${state.threshold} רוצים לדלג</span>
+         <button id="karaBtn" style="background:#ffffff26;color:#fff">קריוקי 🎤</button>
          <button id="nextBtn" style="background:#ffffff26;color:#fff">הבא ⏭</button></div>`
       : `<div class="t">אין שיר כרגע</div><div class="a">ברגע שמישהו יוסיף שיר, הוא יתחיל להתנגן כאן</div>${state.queue.length ? '<button id="nextBtn" style="margin-top:12px">התחלה</button>' : ''}`;
     $('player').classList.toggle('on', !!n?.song.videoId);
 
     $('qn').textContent = state.queue.length ? `(${state.queue.length})` : '';
     $('pn').textContent = state.pending.length ? `(${state.pending.length})` : '';
-    $('queue').innerHTML = state.queue.map((i) => row(i, `<button class="ghost" data-act="remove" data-id="${i.id}" aria-label="הסרה">✕</button>`)).join('') || '<li class="empty">התור ריק. שתפו את הקוד</li>';
-    $('pending').innerHTML = state.pending.map((i) => row(i, `<button class="primary" data-act="approve" data-id="${i.id}">אישור</button><button class="ghost" data-act="remove" data-id="${i.id}" aria-label="דחייה">✕</button>`)).join('') || '<li class="empty">אין שירים שממתינים</li>';
+    $('queue').innerHTML = state.queue.map((i) => row(i, `<button class="ghost" data-act="remove" data-id="${i.id}" aria-label="הסרה">✕</button>${blockBtn(i)}`)).join('') || '<li class="empty">התור ריק. שתפו את הקוד</li>';
+    $('pending').innerHTML = state.pending.map((i) => row(i, `<button class="primary" data-act="approve" data-id="${i.id}">אישור</button><button class="ghost" data-act="remove" data-id="${i.id}" aria-label="דחייה">✕</button>${blockBtn(i)}`)).join('') || '<li class="empty">אין שירים שממתינים</li>';
     $('history').innerHTML = state.history.map((h) => row({ ...h, score: 0 }, '')).join('') || '<li class="empty">עוד לא הושמעו שירים</li>';
     if (!rulesDirty) fillRules();
+    // קריוקי
+    $('kTitle').textContent = n ? n.song.title : 'אין שיר כרגע';
+    $('kArtist').textContent = n ? n.song.artist : '';
+    $('kOff').textContent = `${state.lyricsOffset > 0 ? '+' : ''}${state.lyricsOffset} שנ'`;
+    kara.setNow(n, state.lyricsOffset);
+    renderVibe();
   }
 
+  function renderVibe() {
+    if (!pickerBuilt || !state) return;
+    const r = state.rules;
+    if (!saveTimer) picked = new Set(r.pickedArtists);
+    document.querySelectorAll('#picker .face').forEach((b) => {
+      b.setAttribute('aria-pressed', picked.has(b.dataset.artist));
+      b.classList.toggle('in', r.vibes.includes(b.dataset.vibe) && !picked.has(b.dataset.artist));
+    });
+    const tag = (n, kind) => `<button type="button" class="ghost" data-tag="${kind}" data-name="${T.esc(n)}" aria-label="הסרה">${T.esc(n)} ✕</button>`;
+    $('vibeSummary').innerHTML = (r.vibes.length
+      ? `האווירה כאן: <b>${r.vibes.map((v) => T.esc(meta.vibeLabel[v])).join(' · ')}</b><div class="small mute">אמנים מסומנים בעיגול עמום נכנסים גם הם, כי הם באותה אווירה.</div>`
+      : 'לא נבחרו אמנים: <b>כל האווירות מותרות</b>')
+      + (r.allowArtists.length ? `<div class="small" style="margin-top:8px">אושרו ידנית:</div><div class="tags">${r.allowArtists.map((n) => tag(n, 'allow')).join('')}</div>` : '')
+      + (r.blockArtists.length ? `<div class="small" style="margin-top:8px">חסומים:</div><div class="tags">${r.blockArtists.map((n) => tag(n, 'block')).join('')}</div>` : '');
+  }
+
+  function collectRules() {
+    const r = state.rules;
+    return {
+      minYear: $('minYear').value, maxYear: $('maxYear').value, maxPerUser: $('maxPerUser').value, maxMinutes: $('maxMinutes').value,
+      approval: $('approval').value, skipPercent: $('skipPercent').value, noExplicit: $('noExplicit').checked,
+      pickedArtists: [...picked], allowArtists: r.allowArtists, blockArtists: r.blockArtists,
+    };
+  }
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => { await emit('host:rules', { rules: collectRules() }); saveTimer = null; rulesDirty = false; }, 500);
+  };
+  $('picker').addEventListener('click', (e) => {
+    const b = e.target.closest('.face'); if (!b) return;
+    const a = b.dataset.artist;
+    if (picked.has(a)) picked.delete(a); else picked.add(a);
+    b.setAttribute('aria-pressed', picked.has(a));
+    saveSoon();
+  });
+  $('vibeSummary').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tag]'); if (!b) return;
+    const key = b.dataset.tag === 'allow' ? 'allowArtists' : 'blockArtists';
+    state.rules[key] = state.rules[key].filter((n) => n !== b.dataset.name);
+    saveSoon();
+  });
+
   function fillRules() {
-    if (!state || !Object.keys(genres).length) return;
+    if (!state || !pickerBuilt) return;
     const r = state.rules;
     $('mode').value = state.mode;
     $('minYear').value = r.minYear || ''; $('maxYear').value = r.maxYear || '';
     $('maxPerUser').value = r.maxPerUser; $('maxMinutes').value = r.maxMinutes || '';
     $('approval').value = r.approval; $('skipPercent').value = r.skipPercent; $('noExplicit').checked = r.noExplicit;
-    document.querySelectorAll('#genres input').forEach((c) => { c.checked = r.genres.includes(c.value); });
   }
 
   $('rulesForm').addEventListener('input', () => { rulesDirty = true; });
   $('mode').addEventListener('change', async (e) => { rulesDirty = false; await emit('host:mode', { mode: e.target.value }); T.toast('התבנית הוחלה'); });
   $('rulesForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const rules = {
-      minYear: $('minYear').value, maxYear: $('maxYear').value, maxPerUser: $('maxPerUser').value, maxMinutes: $('maxMinutes').value,
-      approval: $('approval').value, skipPercent: $('skipPercent').value, noExplicit: $('noExplicit').checked,
-      genres: [...document.querySelectorAll('#genres input:checked')].map((c) => c.value),
-    };
+    const rules = collectRules();
     rulesDirty = false;
     const r = await emit('host:rules', { rules });
     T.toast(r.ok ? 'הכללים נשמרו. מעכשיו הם חלים על כל שיר חדש' : r.reason, !r.ok);
@@ -222,6 +296,10 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
     const a = e.target.closest('[data-act]');
     if (a) socket.emit(`host:${a.dataset.act}`, { id: a.dataset.id });
     if (e.target.id === 'nextBtn') socket.emit('host:next');
+    if (e.target.id === 'karaBtn') $('karaoke').hidden = false;
+    if (e.target.id === 'kClose') $('karaoke').hidden = true;
+    const off = e.target.closest('[data-off]');
+    if (off) socket.emit('host:offset', { delta: +off.dataset.off });
   });
 }
 </script>

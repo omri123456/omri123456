@@ -55,3 +55,31 @@ label{display:block;color:var(--mute);font-size:14px;margin-bottom:4px}
 .code{font-size:clamp(36px,7vw,56px);font-weight:800;letter-spacing:6px;direction:ltr;text-align:center}
 .qr{background:#fff;border-radius:16px;padding:10px;width:100%;max-width:260px;margin:0 auto;display:block}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* קריוקי */
+.kmsg{color:var(--mute);text-align:center;margin:8px 0}
+.kplain{white-space:pre-wrap;max-height:260px;overflow:auto;line-height:1.8;text-align:center}
+.klist{max-height:240px;overflow:auto;text-align:center;line-height:1.9;padding:80px 0;scroll-behavior:smooth;mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent)}
+.klist div{color:var(--mute);transition:color .2s,font-size .2s}
+.klist div.on{color:var(--ink);font-weight:700;font-size:20px}
+#karaoke{position:fixed;inset:0;z-index:6;background:radial-gradient(circle at 30% 20%,#3a1f6e,#14102a 70%);display:grid;grid-template-rows:auto 1fr auto;padding:20px}
+#karaoke[hidden]{display:none}
+#kbig{display:grid;align-content:center;gap:18px;text-align:center}
+#kbig .kprev,#kbig .knext{color:#ffffff66;font-size:clamp(20px,3.5vw,38px);font-weight:500}
+#kbig .kcur{color:#fff;font-size:clamp(32px,6.5vw,76px);font-weight:800;line-height:1.15;text-shadow:0 4px 30px #ff5a7a88}
+#kbig .kmsg{font-size:24px}
+/* אווירות ואמנים */
+.vibe{margin-bottom:14px}
+.vibe h3{font-size:15px;color:var(--mute);font-weight:500;margin:0 0 8px}
+.faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px}
+.face{background:none;padding:6px 2px;min-height:0;display:grid;justify-items:center;gap:6px;border-radius:14px;font-size:13px;font-weight:500;line-height:1.2;text-align:center}
+.face img{width:68px;height:68px;border-radius:50%;object-fit:cover;border:3px solid transparent;background:var(--panel2)}
+.face[aria-pressed=true] img{border-color:var(--acc2);box-shadow:0 0 0 3px #ffd23f44}
+.face[aria-pressed=true]{color:var(--acc2)}
+.face.in img{opacity:.85;border-color:#ffd23f55}
+.summary{background:var(--panel2);border-radius:14px;padding:12px 14px;margin:10px 0}
+.summary b{color:var(--acc2)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tags button{min-height:32px;font-size:13px;padding:0 10px;border-radius:99px}
+.strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.strip .face{flex:none;width:76px}
+.strip .face img{width:56px;height:56px}

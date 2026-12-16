@@ -1,6 +1,7 @@
 // חדר: התור, המשתתפים, ההצבעות והשיר שמתנגן.
 const crypto = require('crypto');
 const { rulesFor, sanitizeRules, checkSong, PRESETS } = require('./rules');
+const { vibesOf, artistsIn, matchesList } = require('./vibes');
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const RECENT = 15; // שיר שהושמע ב-15 השירים האחרונים לא נכנס שוב
@@ -25,6 +26,7 @@ class Room {
     this.now = null;        // { ...item, startedAt, skips:Set }
     this.history = [];
     this.seq = 0;
+    this.lyricsOffset = 0; // שניות: המארח מזיז את המילים כשהקליפ לא מתאים לגרסת האלבום
     this.createdAt = Date.now();
     this.touched = Date.now();
   }
@@ -140,10 +142,29 @@ class Room {
     return { ok: true };
   }
 
+  // אישור שיר. אם האמן לא היה מוכר, המארח בעצם אמר "האמן הזה מתאים לכאן": זוכרים את זה,
+  // והשירים הבאים שלו נכנסים בלי אישור.
   approve(itemId) {
     const item = this.items.find((i) => i.id === itemId && i.status === 'pending');
-    if (item) item.status = 'queued';
-    return !!item;
+    if (!item) return false;
+    item.status = 'queued';
+    const artist = item.song.artist && String(item.song.artist).trim();
+    if (artist && this.rules.vibes.length && !vibesOf(item.song).length && !matchesList(artist, this.rules.allowArtists)) {
+      this.rules.allowArtists.push(artist.slice(0, 60));
+    }
+    return true;
+  }
+
+  // חסימת אמן: יוצא מהתור עכשיו ולא נכנס שוב.
+  blockArtist(itemId) {
+    const item = this.items.find((i) => i.id === itemId) || (this.now?.id === itemId ? this.now : null);
+    if (!item?.song.artist) return false;
+    const known = artistsIn(item.song.artist)[0];
+    const name = known ? known.name : String(item.song.artist).trim().slice(0, 60);
+    if (!this.rules.blockArtists.includes(name)) this.rules.blockArtists.push(name);
+    this.rules.allowArtists = this.rules.allowArtists.filter((a) => a !== name);
+    this.items = this.items.filter((i) => !matchesList(i.song.artist, [name]));
+    return name;
   }
 
   remove(itemId) {
@@ -163,7 +184,7 @@ class Room {
       return null;
     }
     this.items = this.items.filter((i) => i !== first);
-    this.now = { ...first, startedAt: Date.now(), skips: new Set() };
+    this.now = { ...first, startedAt: Date.now(), skips: new Set(), lyrics: null };
     return this.now;
   }
 
@@ -173,6 +194,7 @@ class Room {
     const pub = (i) => ({
       id: i.id,
       song: i.song,
+      vibes: vibesOf(i.song),
       by: nameOf(i.userId),
       mine: i.userId === userId,
       score: this.score(i),
@@ -192,7 +214,9 @@ class Room {
         startedAt: this.now.startedAt,
         skips: this.now.skips.size,
         mySkip: this.now.skips.has(userId),
+        lyrics: this.now.lyrics,
       },
+      lyricsOffset: this.lyricsOffset,
       queue: this.ordered().map(pub),
       pending: isHost
         ? this.items.filter((i) => i.status === 'pending').map(pub)
