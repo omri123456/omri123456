@@ -1,0 +1,19 @@
+{
+  "name": "toreinu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "תורנו – תור מוזיקה משותף עם כללי אווירה",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  }
+}

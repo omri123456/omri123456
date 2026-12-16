@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>תורנו · אורח</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.wrap{max-width:640px}
+section{margin-top:18px}
+#nameGate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:16px;z-index:5}
+#nameGate[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="nameGate">
+  <form class="panel" id="nameForm" style="width:100%;max-width:420px">
+    <div class="brand">תורנו<b>.</b></div>
+    <h1 style="font-size:30px;margin-top:10px" id="gateTitle">מצטרפים לחדר</h1>
+    <label for="nm">איך יקראו לך בתור?</label>
+    <input id="nm" maxlength="24" required autocomplete="nickname" placeholder="השם שלך">
+    <button class="primary" style="width:100%;margin-top:12px">יאללה</button>
+    <p class="mute small" id="gateErr" role="alert"></p>
+  </form>
+</div>
+
+<div class="wrap">
+  <div class="top"><div class="brand">תורנו<b>.</b></div><span class="chip" id="roomChip">…</span></div>
+
+  <div class="now" id="now"></div>
+
+  <section class="panel">
+    <h2>הוספת שיר</h2>
+    <form class="row" id="sf"><input id="q" class="grow" placeholder="שם שיר, זמר, או קישור יוטיוב" aria-label="חיפוש שיר"><button class="primary">חיפוש</button></form>
+    <ul class="list" id="results" style="margin-top:12px"></ul>
+  </section>
+
+  <section id="mineBox" hidden>
+    <h2>ממתינים לאישור המארח</h2>
+    <ul class="list" id="pending"></ul>
+  </section>
+
+  <section>
+    <div class="row"><h2 class="grow" style="margin:0">התור</h2><span class="mute small" id="qcount"></span></div>
+    <p class="mute small" style="margin:4px 0 10px">התור הולך בסבבים: כל אחד מקבל שיר לפני שמישהו מקבל שני. ההצבעות קובעות את הסדר בתוך הסבב.</p>
+    <ul class="list" id="queue"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>חוקי המקום</h2>
+    <ul id="rules" class="mute" style="margin:0;padding-inline-start:20px"></ul>
+  </section>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script>
+{
+  const code = location.pathname.split('/').pop().toUpperCase();
+  const uid = T.userId();
+  const $ = (id) => document.getElementById(id);
+  let state = null, genres = {};
+  const socket = io();
+  T.meta.then((m) => { genres = m.genres; render(); });
+
+  const join = (name) => new Promise((res) => socket.emit('join', { code, userId: uid, name }, res));
+  $('nm').value = T.store.get('toreinu:name') || '';
+
+  $('nameForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('nm').value.trim();
+    const r = await join(name);
+    if (!r.ok) { $('gateErr').textContent = r.reason; return; }
+    T.store.set('toreinu:name', name);
+    $('nameGate').hidden = true;
+  });
+  // חיבור מחדש (למשל אחרי שהטלפון נכנס לשינה)
+  socket.on('connect', () => { if ($('nameGate').hidden) join(T.store.get('toreinu:name')); });
+
+  const sb = T.searchBox({
+    form: $('sf'), input: $('q'), results: $('results'),
+    getRules: () => state?.rules,
+    onAdd: (song, btn) => {
+      btn.disabled = true;
+      socket.emit('add', { key: song.key }, (r) => {
+        btn.disabled = false;
+        if (!r.ok) return T.toast(r.reason, true);
+        T.toast(r.needsApproval ? `נשלח למארח לאישור: ${song.title}` : `נכנס לתור: ${song.title}`);
+      });
+    },
+  });
+
+  socket.on('state', (s) => { state = s; render(); sb.redraw(); });
+
+  const item = (i) => `<li class="song">${T.art(i.song)}<div><div class="t">${T.esc(i.song.title)}</div>
+    <div class="a">${T.esc(i.song.artist)} · ${i.mine ? 'שלך' : 'הוסיף/ה ' + T.esc(i.by)}</div></div>
+    <div class="votes"><button class="up ${i.myVote > 0 ? 'on' : ''}" data-v="1" data-id="${i.id}" aria-label="אהבתי">▲</button>
+    <span class="score">${i.score}</span>
+    <button class="down ${i.myVote < 0 ? 'on' : ''}" data-v="-1" data-id="${i.id}" aria-label="לא בשבילי">▼</button></div></li>`;
+
+  function render() {
+    if (!state) return;
+    $('roomChip').textContent = `${state.name} · ${state.code} · ${state.online} מחוברים`;
+    $('gateTitle').textContent = `מצטרפים ל${state.name}`;
+    const n = state.now;
+    $('now').innerHTML = n
+      ? `<div class="small" style="opacity:.85">מתנגן עכשיו · ${T.esc(n.by)}</div><div class="t">${T.esc(n.song.title)}</div><div class="a">${T.esc(n.song.artist)}</div>
+         <div class="row" style="margin-top:12px"><button id="skipBtn" style="background:#ffffff26;color:#fff">${n.mySkip ? 'ביטול דילוג' : 'דלגו על השיר'}</button>
+         <span class="small">${n.skips}/${state.threshold} רוצים לדלג</span></div>`
+      : '<div class="t">שקט כרגע</div><div class="a">הוסיפו את השיר הראשון 👇</div>';
+    $('queue').innerHTML = state.queue.length ? state.queue.map(item).join('') : '<li class="empty">התור ריק. זה הזמן שלך</li>';
+    $('qcount').textContent = state.queue.length ? `${state.queue.length} שירים` : '';
+    $('mineBox').hidden = !state.pending.length;
+    $('pending').innerHTML = state.pending.map((i) => `<li class="song">${T.art(i.song)}<div><div class="t">${T.esc(i.song.title)}</div><div class="a">${T.esc(i.song.artist)}</div></div><span class="chip warn">ממתין</span></li>`).join('');
+    $('rules').innerHTML = T.rulesText(state.rules, genres).map((x) => `<li>${T.esc(x)}</li>`).join('');
+  }
+
+  document.addEventListener('click', (e) => {
+    const v = e.target.closest('[data-v]');
+    if (v) socket.emit('vote', { id: v.dataset.id, v: +v.dataset.v });
+    if (e.target.id === 'skipBtn') socket.emit('skip');
+  });
+
+  // אם כבר נכנסנו פעם, מצטרפים אוטומטית
+  if (T.store.get('toreinu:name')) {
+    join(T.store.get('toreinu:name')).then((r) => {
+      if (r.ok) $('nameGate').hidden = true; else $('gateErr').textContent = r.reason;
+    });
+  }
+}
+</script>
+</body>
+</html>

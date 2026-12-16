@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>תורנו · מארח</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stack{display:grid;gap:18px}
+#player{aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#0008;margin-top:14px;display:none}
+#player.on{display:block}
+#player iframe{width:100%;height:100%;border:0}
+.join{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:16px;align-items:center}
+@media(max-width:520px){.join{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form .full{grid-column:1/-1}
+.genres{display:flex;flex-wrap:wrap;gap:6px}
+.genres label{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border-radius:99px;padding:6px 12px;color:var(--ink);font-size:14px;margin:0;cursor:pointer}
+.check{display:flex;align-items:center;gap:8px;color:var(--ink)}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--acc)}
+.hostbtns{display:flex;gap:6px}
+#unlock{position:fixed;inset:0;background:#14102ae6;display:grid;place-items:center;z-index:4}
+#unlock[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="unlock"><div class="panel" style="text-align:center;max-width:380px">
+  <h2>החדר פתוח</h2><p class="mute">המכשיר הזה מנגן את המוזיקה. חברו אותו לרמקול ולחצו כדי לאפשר צליל.</p>
+  <button class="primary" id="unlockBtn" style="width:100%">הפעלת צליל</button></div></div>
+
+<div class="wrap">
+  <div class="top"><div class="brand">תורנו<b>.</b> <span class="mute small" id="roomName"></span></div>
+    <div class="row"><span class="chip ok" id="online">…</span><a href="/" class="small">חדר חדש</a></div></div>
+
+  <div class="grid">
+    <div class="stack">
+      <div><div class="now" id="now"></div>
+        <!-- הנגן מחוץ ל-#now כדי שלא ייבנה מחדש בכל עדכון -->
+        <div id="player"><div id="yt"></div></div></div>
+      <div class="panel">
+        <div class="tabs" role="tablist">
+          <button data-tab="queue" class="on">התור <span id="qn"></span></button>
+          <button data-tab="pending">לאישור <span id="pn"></span></button>
+          <button data-tab="add">הוספה</button>
+          <button data-tab="history">הושמעו</button>
+        </div>
+        <div data-pane="queue"><ul class="list" id="queue"></ul></div>
+        <div data-pane="pending" hidden><ul class="list" id="pending"></ul></div>
+        <div data-pane="add" hidden>
+          <p class="mute small" style="margin-top:0">המארח מוסיף בלי הגבלות.</p>
+          <form class="row" id="sf"><input id="q" class="grow" placeholder="שם שיר, זמר, או קישור יוטיוב" aria-label="חיפוש"><button class="primary">חיפוש</button></form>
+          <ul class="list" id="results" style="margin-top:12px"></ul>
+        </div>
+        <div data-pane="history" hidden><ul class="list" id="history"></ul></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel join">
+        <img class="qr" id="qr" alt="קוד QR להצטרפות לחדר">
+        <div><div class="mute small">סורקים או נכנסים עם הקוד</div><div class="code" id="code"></div>
+          <div class="small" style="direction:ltr;text-align:center;word-break:break-all" id="url"></div>
+          <button class="ghost" id="copy" style="width:100%;margin-top:8px">העתקת קישור</button></div>
+      </div>
+
+      <form class="panel" id="rulesForm">
+        <h2>כללי האווירה</h2>
+        <div class="form">
+          <div class="full"><label for="mode">תבנית</label><select id="mode"></select></div>
+          <div><label for="minYear">משנה</label><input id="minYear" type="number" inputmode="numeric" placeholder="כל השנים"></div>
+          <div><label for="maxYear">עד שנה</label><input id="maxYear" type="number" inputmode="numeric" placeholder="כל השנים"></div>
+          <div class="full"><label>ז'אנרים מותרים (בלי סימון = הכול)</label><div class="genres" id="genres"></div></div>
+          <div><label for="maxPerUser">שירים בתור לאדם</label><input id="maxPerUser" type="number" min="1" max="20"></div>
+          <div><label for="maxMinutes">אורך מקסימלי (דקות)</label><input id="maxMinutes" type="number" min="1" placeholder="ללא"></div>
+          <div><label for="approval">אישור מארח</label><select id="approval"><option value="off">בלי אישור</option><option value="unknown">רק לשירים בלי נתונים</option><option value="all">לכל שיר</option></select></div>
+          <div><label for="skipPercent">דילוג כשמצביעים (%)</label><input id="skipPercent" type="number" min="1" max="100"></div>
+          <label class="check full"><input type="checkbox" id="noExplicit"> בלי שירים עם מילים בוטות</label>
+          <button class="primary full">שמירת הכללים</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script>
+{
+  const p = new URLSearchParams(location.search);
+  const code = (p.get('room') || '').toUpperCase();
+  const key = p.get('key') || T.store.get(`toreinu:host:${code}`);
+  const uid = T.userId();
+  const $ = (id) => document.getElementById(id);
+  let state = null, genres = {}, presets = {}, playingId = null, ytPlayer = null, timer = null, rulesDirty = false;
+  const socket = io();
+  const emit = (ev, data) => new Promise((res) => socket.emit(ev, data, res));
+
+  socket.on('connect', async () => {
+    const r = await emit('join', { code, userId: uid, hostKey: key });
+    if (!r.ok) { document.body.innerHTML = `<div class="wrap"><h1>${T.esc(r.reason)}</h1><a href="/">חזרה</a></div>`; return; }
+    if (!r.isHost) T.toast('המפתח לא נכון: אתה מחובר כאורח', true);
+  });
+
+  T.meta.then((m) => {
+    genres = m.genres; presets = m.presets;
+    $('mode').innerHTML = Object.entries(presets).map(([k, v]) => `<option value="${k}">${T.esc(v.label)}</option>`).join('');
+    $('genres').innerHTML = Object.entries(genres).map(([k, v]) => `<label><input type="checkbox" value="${k}"> ${T.esc(v)}</label>`).join('');
+    fillRules();
+  });
+
+  fetch(`/api/rooms/${code}/qr`).then((r) => r.json()).then((d) => {
+    if (!d.qr) return;
+    $('qr').src = d.qr; $('url').textContent = d.url; $('code').textContent = code;
+    $('copy').onclick = () => navigator.clipboard.writeText(d.url).then(() => T.toast('הקישור הועתק'), () => T.toast(d.url));
+  });
+
+  socket.on('state', (s) => { state = s; render(); play(); sb.redraw(); });
+
+  const sb = T.searchBox({
+    form: $('sf'), input: $('q'), results: $('results'), getRules: () => null,
+    onAdd: (song) => socket.emit('add', { key: song.key }, (r) => T.toast(r.ok ? `נוסף: ${song.title}` : r.reason, !r.ok)),
+  });
+
+  // ---- ניגון: יוטיוב אם יש סרטון, קטע של 30 שניות אם יש, אחרת טיימר הדגמה ----
+  let ytReady = null;
+  const loadYT = () => ytReady || (ytReady = new Promise((res) => {
+    window.onYouTubeIframeAPIReady = res;
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+  }));
+  const audio = new Audio();
+  audio.addEventListener('ended', () => ended());
+  const ended = () => { if (playingId) socket.emit('host:ended', { id: playingId }); };
+
+  async function play() {
+    const n = state?.now;
+    if ((n?.id || null) === playingId) return;
+    playingId = n?.id || null;
+    audio.pause(); clearInterval(timer);
+    if (ytPlayer) ytPlayer.stopVideo?.();
+    $('player').classList.toggle('on', !!n?.song.videoId);
+    if (!n) return;
+    const s = n.song;
+    if (s.videoId) {
+      await loadYT();
+      if (!ytPlayer) {
+        ytPlayer = new YT.Player('yt', { videoId: s.videoId, playerVars: { autoplay: 1, rel: 0 },
+          events: { onStateChange: (e) => { if (e.data === 0) ended(); }, onError: () => { T.toast('הסרטון לא זמין, עוברים לבא', true); ended(); } } });
+      } else ytPlayer.loadVideoById(s.videoId);
+      return;
+    }
+    if (s.previewUrl) { audio.src = s.previewUrl; audio.play().catch(() => {}); }
+    const total = s.previewUrl ? 30 : (s.durationSec || 180);
+    timer = setInterval(() => {
+      const el = (Date.now() - n.startedAt) / 1000;
+      const bar = document.querySelector('#now .bar i');
+      if (bar) bar.style.width = `${Math.min(100, (el / total) * 100)}%`;
+      const t = document.getElementById('elapsed');
+      if (t) t.textContent = `${T.fmt(el)} / ${T.fmt(total)}`;
+      if (!s.previewUrl && el >= total) ended();
+    }, 500);
+  }
+
+  $('unlockBtn').onclick = () => { audio.play().catch(() => {}); audio.pause(); $('unlock').hidden = true; };
+
+  const row = (i, btns) => `<li class="song">${T.art(i.song)}<div><div class="t">${T.esc(i.song.title)}</div>
+    <div class="a">${[i.song.artist, i.by].filter(Boolean).map(T.esc).join(' · ')}${i.score ? ` · ${i.score > 0 ? '+' : ''}${i.score}` : ''}</div>
+    <div class="meta">${T.chips(i.song, genres)}</div></div><div class="hostbtns">${btns}</div></li>`;
+
+  function render() {
+    if (!state) return;
+    $('roomName').textContent = state.name;
+    $('online').textContent = `${state.online} מחוברים`;
+    const n = state.now;
+    const mode = n ? (n.song.videoId ? 'יוטיוב' : n.song.previewUrl ? 'קטע 30 שניות (בלי מפתח יוטיוב)' : 'מצב הדגמה: טיימר בלי צליל') : '';
+    $('now').innerHTML = n
+      ? `<div class="small" style="opacity:.85">מתנגן עכשיו · הוסיף/ה ${T.esc(n.by)} · ${mode}</div><div class="t">${T.esc(n.song.title)}</div><div class="a">${T.esc(n.song.artist)}</div>
+         <div class="bar"><i></i></div><div class="row small" style="margin-top:10px"><span id="elapsed" class="grow"></span><span>${n.skips}/${state.threshold} רוצים לדלג</span>
+         <button id="nextBtn" style="background:#ffffff26;color:#fff">הבא ⏭</button></div>`
+      : `<div class="t">אין שיר כרגע</div><div class="a">ברגע שמישהו יוסיף שיר, הוא יתחיל להתנגן כאן</div>${state.queue.length ? '<button id="nextBtn" style="margin-top:12px">התחלה</button>' : ''}`;
+    $('player').classList.toggle('on', !!n?.song.videoId);
+
+    $('qn').textContent = state.queue.length ? `(${state.queue.length})` : '';
+    $('pn').textContent = state.pending.length ? `(${state.pending.length})` : '';
+    $('queue').innerHTML = state.queue.map((i) => row(i, `<button class="ghost" data-act="remove" data-id="${i.id}" aria-label="הסרה">✕</button>`)).join('') || '<li class="empty">התור ריק. שתפו את הקוד</li>';
+    $('pending').innerHTML = state.pending.map((i) => row(i, `<button class="primary" data-act="approve" data-id="${i.id}">אישור</button><button class="ghost" data-act="remove" data-id="${i.id}" aria-label="דחייה">✕</button>`)).join('') || '<li class="empty">אין שירים שממתינים</li>';
+    $('history').innerHTML = state.history.map((h) => row({ ...h, score: 0 }, '')).join('') || '<li class="empty">עוד לא הושמעו שירים</li>';
+    if (!rulesDirty) fillRules();
+  }
+
+  function fillRules() {
+    if (!state || !Object.keys(genres).length) return;
+    const r = state.rules;
+    $('mode').value = state.mode;
+    $('minYear').value = r.minYear || ''; $('maxYear').value = r.maxYear || '';
+    $('maxPerUser').value = r.maxPerUser; $('maxMinutes').value = r.maxMinutes || '';
+    $('approval').value = r.approval; $('skipPercent').value = r.skipPercent; $('noExplicit').checked = r.noExplicit;
+    document.querySelectorAll('#genres input').forEach((c) => { c.checked = r.genres.includes(c.value); });
+  }
+
+  $('rulesForm').addEventListener('input', () => { rulesDirty = true; });
+  $('mode').addEventListener('change', async (e) => { rulesDirty = false; await emit('host:mode', { mode: e.target.value }); T.toast('התבנית הוחלה'); });
+  $('rulesForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const rules = {
+      minYear: $('minYear').value, maxYear: $('maxYear').value, maxPerUser: $('maxPerUser').value, maxMinutes: $('maxMinutes').value,
+      approval: $('approval').value, skipPercent: $('skipPercent').value, noExplicit: $('noExplicit').checked,
+      genres: [...document.querySelectorAll('#genres input:checked')].map((c) => c.value),
+    };
+    rulesDirty = false;
+    const r = await emit('host:rules', { rules });
+    T.toast(r.ok ? 'הכללים נשמרו. מעכשיו הם חלים על כל שיר חדש' : r.reason, !r.ok);
+  });
+
+  document.querySelector('.tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('[data-pane]').forEach((x) => { x.hidden = x.dataset.pane !== b.dataset.tab; });
+  });
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]');
+    if (a) socket.emit(`host:${a.dataset.act}`, { id: a.dataset.id });
+    if (e.target.id === 'nextBtn') socket.emit('host:next');
+  });
+}
+</script>
+</body>
+</html>

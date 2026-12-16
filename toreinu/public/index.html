@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>תורנו</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;min-height:70vh}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.lead{font-size:19px;color:var(--mute);max-width:34em}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.mode{min-height:86px;text-align:start;padding:12px 14px;display:block;border:2px solid transparent;background:var(--panel2)}
+.mode b{display:block;font-size:17px}
+.mode span{color:var(--mute);font-size:14px;font-weight:400}
+.mode[aria-pressed=true]{border-color:var(--acc2);background:#352b6b}
+.phone{background:var(--panel);border-radius:28px;padding:16px;max-width:380px;margin:auto;box-shadow:0 30px 80px #0007}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="brand">תורנו<b>.</b></div><span class="mute small">תור מוזיקה משותף, עם כללי אווירה</span></div>
+  <section class="hero">
+    <div>
+      <h1>כולם שמים שירים.<br>המקום קובע את האווירה.</h1>
+      <p class="lead">המארח פותח חדר, כולם סורקים QR ומוסיפים שירים מהטלפון. התור הוגן, מצביעים על מה שאוהבים, ושיר שלא מתאים למקום פשוט לא נכנס.</p>
+      <div class="panel" style="margin-top:20px">
+        <h2>פתיחת חדר</h2>
+        <div class="modes" id="modes"></div>
+        <label for="name">שם החדר (לא חובה)</label>
+        <div class="row"><input id="name" class="grow" maxlength="40" placeholder="למשל: ט'3 בדרך לאילת"><button class="primary" id="create">פתיחת חדר</button></div>
+      </div>
+      <form class="row" id="joinForm" style="margin-top:14px">
+        <input id="code" class="grow" maxlength="4" placeholder="יש לך קוד? 4 תווים" style="direction:ltr;text-transform:uppercase;max-width:240px" aria-label="קוד חדר">
+        <button class="ghost">הצטרפות</button>
+      </form>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="now"><div class="small" style="opacity:.85">מתנגן עכשיו · הוסיף/ה נועם</div><div class="t">Blinding Lights</div><div class="a">The Weeknd</div><div class="bar"><i style="width:42%"></i></div></div>
+      <ul class="list" style="margin-top:12px">
+        <li class="song"><div class="art">U</div><div><div class="t">Unicorn</div><div class="a">נועה קירל · הוסיפה מאיה</div></div><div class="votes"><button class="on up">▲</button><span class="score">4</span></div></li>
+        <li class="song"><div class="art">T</div><div><div class="t">Tudo Bom</div><div class="a">סטטיק ובן אל · הוסיף עידו</div></div><div class="votes"><button>▲</button><span class="score">2</span></div></li>
+        <li class="song"><div class="art">B</div><div><div class="t">Bohemian Rhapsody</div><div class="a">Queen</div><div class="meta"><span class="chip bad">✕ כאן רק מ-2012</span></div></div><div></div></li>
+      </ul>
+      <p class="mute small" style="text-align:center;margin:10px 0 0">דוגמה למסך של אורח</p>
+    </div>
+  </section>
+</div>
+<script src="/common.js"></script>
+<script>
+{
+  const hints = { trip: 'בלי מילים בוטות, 2 שירים לכל אחד', bar: 'רק שירים מ-2012, ז\'אנרים של המקום', party: 'חופשי, 3 שירים לכל אחד', car: 'שיר אחד לכל אחד, בסבב' };
+  let mode = 'trip';
+  const box = document.getElementById('modes');
+  T.meta.then(({ presets }) => {
+    box.innerHTML = Object.entries(presets).map(([k, p]) => `<button class="mode" data-m="${k}" aria-pressed="${k === mode}"><b>${T.esc(p.label)}</b><span>${T.esc(hints[k] || '')}</span></button>`).join('');
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    mode = b.dataset.m;
+    box.querySelectorAll('[data-m]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  });
+  document.getElementById('create').addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    const r = await fetch('/api/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, name: document.getElementById('name').value }) }).then((x) => x.json());
+    T.store.set(`toreinu:host:${r.code}`, r.hostKey);
+    location.href = `/host.html?room=${r.code}&key=${r.hostKey}`;
+  });
+  document.getElementById('joinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = document.getElementById('code').value.trim().toUpperCase();
+    if (c.length === 4) location.href = `/r/${c}`;
+  });
+}
+</script>
+</body>
+</html>
