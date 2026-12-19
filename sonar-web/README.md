@@ -20,6 +20,15 @@ A single-page web app that turns an iPhone (built for the iPhone 14 Plus) into a
 | Displayed range | 0.3–5 m (unambiguous up to 7.3 m; farther echoes wrap around) |
 | Frame rate | 23.4 profiles/s |
 
+## Radar view
+
+The radar is a fan with the phone at the bottom and rings at every metre. The detected person is drawn as a figure on an arc at the measured distance:
+
+- **Orange:** someone is moving. Their recent distances leave a fading trail.
+- **Turquoise:** someone is present and still (their range has stayed within 15 cm for 3 s). Once a breathing rate is available, it shows "Still, breathing N/min" and the arc pulses at that rate.
+
+The confidence bar comes from the motion detector's strength over the noise, or from the breathing quality. This is **range only**: a person can be anywhere along the arc, because one speaker and one mic can't tell direction. There is no pose or skeleton, and nothing behind walls. A completely still person whose breathing can't be detected shows as "No one detected".
+
 ## Using it
 
 Open the HTTPS URL in Safari, keep the volume low, turn off Silent mode, and tap **Start sensing**. Lay the phone flat with its bottom edge (speaker and mic) facing the room. Use **Demo (no mic)** to see the UI with synthetic data. **Export CSV** writes one row per frame through the share sheet: time, direct-path SNR, mic level, target distance and strength, breathing range, rate, quality and SNR.

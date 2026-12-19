@@ -54,7 +54,7 @@
 
   <section class="readouts">
     <div class="card readout">
-      <div class="label">Moving target</div>
+      <div class="label">Target</div>
       <div id="targetVal" class="value">—</div>
       <div id="targetSub" class="sub">no motion</div>
     </div>
@@ -68,6 +68,13 @@
       <div id="snrVal" class="value">—</div>
       <div class="meter"><div id="snrBar"></div></div>
     </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Radar</h2><span id="radarState" class="sub">idle</span></div>
+    <canvas id="radar"></canvas>
+    <div class="row"><span class="sub">Confidence</span><div class="meter grow"><div id="cBar"></div></div><span id="cVal" class="sub"></span></div>
+    <p class="note">Distance only. One speaker and one mic can't tell direction, so a person can be anywhere on the highlighted arc. Same room only, because sound doesn't pass through walls.</p>
   </section>
 
   <section class="card">

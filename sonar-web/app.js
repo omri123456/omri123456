@@ -167,7 +167,7 @@
   function resetSession() {
     S.rows = []; S.snrHist = []; S.frames = 0; S.audioChunks = 0; S.lastBreath = null;
     S.fallbackShown = false; $('fallbackBanner').hidden = true; S.colMax = -40; S.floorDb = null;
-    clearCanvas($('heat')); clearCanvas($('wave'));
+    clearCanvas($('heat')); clearCanvas($('wave')); R.trail = []; R.shown = null;
   }
 
   function cleanup() {
@@ -230,6 +230,7 @@
       b ? b.quality.toFixed(3) : '', b ? b.snrDb.toFixed(1) : '',
     ]);
     if (S.rows.length > 200000) S.rows.splice(0, 50000);
+    updateRadarState(f);
     S.pending.push(f);
     if (S.pending.length === 1) requestAnimationFrame(render);
     checkFallback();
@@ -413,9 +414,119 @@
     $('diag').innerHTML = d.join('');
   }
 
+
+  // ------------------------------------------------------------------ radar view
+  // Range-only: the person is drawn on an arc at the measured distance.
+  const R = { state: 'none', range: null, conf: 0, trail: [], shown: null, label: '' };
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function updateRadarState(f) {
+    const b = S.lastBreath, now = f.t;
+    const breathing = b && b.rate != null;
+    if (f.target) R.trail.push({ t: now, r: f.target.range });
+    // stationary = the tracked range has stayed within 15 cm for the last 3 s
+    const recent = R.trail.filter((p) => now - p.t <= 3);
+    const span = recent.length ? Math.max(...recent.map((p) => p.r)) - Math.min(...recent.map((p) => p.r)) : 1;
+    const stationary = recent.length > 2 * (S.info ? S.info.frameRate : 20) && span < 0.15;
+    const bConf = b ? Math.min(1, b.quality / 0.5) : 0;
+    if (f.target) {
+      const conf = Math.max(0, Math.min(1, (f.target.strength - 4.5) / 15));
+      if (stationary && breathing && Math.abs(f.target.range - b.range) < 0.4) setR('breathing', b.range, Math.max(conf, bConf));
+      else if (stationary) setR('still', f.target.range, conf);
+      else setR('moving', f.target.range, conf);
+    } else if (breathing) setR('breathing', b.range, bConf);
+    else setR('none', null, 0);
+    while (R.trail.length && now - R.trail[0].t > 4) R.trail.shift();
+    if (R.trail.length && now < R.trail[R.trail.length - 1].t) R.trail = [];
+  }
+  function setR(state, range, conf) {
+    R.state = state; R.range = range; R.conf = conf;
+    const b = S.lastBreath;
+    R.label = state === 'moving' ? `Moving · ${range.toFixed(2)} m`
+      : state === 'breathing' ? `Still, breathing ${b.rate.toFixed(0)}/min · ${range.toFixed(2)} m`
+      : state === 'still' ? `Present, still · ${range.toFixed(2)} m`
+      : 'No one detected';
+  }
+
+  function drawPerson(g, x, y, s, walking, phase, color) {
+    g.save(); g.translate(x, y); g.strokeStyle = color; g.fillStyle = color;
+    g.lineWidth = s * 0.13; g.lineCap = 'round';
+    g.beginPath(); g.arc(0, -s * 0.85, s * 0.15, 0, Math.PI * 2); g.fill();      // head
+    g.beginPath(); g.moveTo(0, -s * 0.68); g.lineTo(0, -s * 0.3); g.stroke();      // body
+    const sw = walking ? Math.sin(phase) * 0.35 : 0.12;
+    const limb = (ax, ay, ang, len) => { g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + Math.sin(ang) * len, ay + Math.cos(ang) * len); g.stroke(); };
+    const arm = walking ? sw : 0.35;
+    limb(0, -s * 0.62, arm, s * 0.3); limb(0, -s * 0.62, -arm, s * 0.3);            // arms
+    limb(0, -s * 0.3, -sw, s * 0.32); limb(0, -s * 0.3, sw, s * 0.32);               // legs
+    g.restore();
+  }
+
+  function drawRadar(ts) {
+    const c = $('radar'); fitCanvas(c);
+    const g = c.getContext('2d'), W = c.width, H = c.height, dpr = W / c.clientWidth;
+    const maxR = S.info ? S.info.maxRange : 5;
+    const cx = W / 2, cy = H - 18 * dpr, rad = Math.min(W / 2 - 12 * dpr, H - 34 * dpr);
+    const px = (r) => (r / maxR) * rad;
+    const a0 = Math.PI * 1.08, a1 = Math.PI * 1.92; // upper fan
+    g.fillStyle = '#0a0f14'; g.fillRect(0, 0, W, H);
+    // rings + labels
+    g.font = `${11 * dpr}px -apple-system, sans-serif`; g.textAlign = 'center';
+    for (let r = 1; r <= maxR; r++) {
+      g.strokeStyle = 'rgba(57,197,207,.18)'; g.lineWidth = dpr;
+      g.beginPath(); g.arc(cx, cy, px(r), a0, a1); g.stroke();
+      g.fillStyle = 'rgba(139,148,158,.8)'; g.fillText(r + ' m', cx + px(r) * Math.cos(a0), cy + px(r) * Math.sin(a0) + 14 * dpr);
+    }
+    // blind zone (direct path)
+    if (S.info) { g.fillStyle = 'rgba(255,255,255,.05)'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, px(S.info.minRange), a0, a1); g.fill(); }
+    // sweep (decorative, only while running)
+    if (S.running && !reduceMotion) {
+      const ang = a0 + ((ts / 2500) % 1) * (a1 - a0);
+      const grd = g.createLinearGradient(cx, cy, cx + rad * Math.cos(ang), cy + rad * Math.sin(ang));
+      grd.addColorStop(0, 'rgba(57,197,207,.0)'); grd.addColorStop(1, 'rgba(57,197,207,.35)');
+      g.strokeStyle = grd; g.lineWidth = 2 * dpr;
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)); g.stroke();
+    }
+    // trail of recent distances
+    const tNow = R.trail.length ? R.trail[R.trail.length - 1].t : 0;
+    for (let i = 0; i < R.trail.length; i += 4) {
+      const p = R.trail[i], age = (tNow - p.t) / 4;
+      g.strokeStyle = `rgba(245,125,21,${0.18 * (1 - age)})`; g.lineWidth = 1.5 * dpr;
+      g.beginPath(); g.arc(cx, cy, px(p.r), a0, a1); g.stroke();
+    }
+    // the person: arc band at the distance + icon
+    if (R.range != null) {
+      R.shown = R.shown == null ? R.range : R.shown + 0.25 * (R.range - R.shown);
+      const col = R.state === 'moving' ? '#f57d15' : '#39c5cf';
+      let pr = px(R.shown);
+      if (R.state === 'breathing' && !reduceMotion && S.lastBreath && S.lastBreath.rate != null) pr += Math.sin((ts / 1000) * 2 * Math.PI * S.lastBreath.rate / 60) * 2 * dpr;
+      const band = Math.max(4 * dpr, px(0.12));
+      g.strokeStyle = col; g.globalAlpha = 0.25 + 0.5 * R.conf; g.lineWidth = band;
+      g.beginPath(); g.arc(cx, cy, pr, a0, a1); g.stroke(); g.globalAlpha = 1;
+      const s = 46 * dpr, iy = cy - pr - band / 2 - 2 * dpr;
+      drawPerson(g, cx, iy + s * 0.32, s, R.state === 'moving', ts / 180, '#fff');
+    } else R.shown = null;
+    // phone
+    g.fillStyle = '#e6edf3'; g.fillRect(cx - 9 * dpr, cy - 2 * dpr, 18 * dpr, 12 * dpr);
+    g.fillStyle = '#8b949e'; g.fillText('phone', cx, cy - 6 * dpr);
+    // labels
+    const st = $('radarState');
+    st.textContent = S.running ? R.label || 'warming up…' : 'idle';
+    $('cBar').style.width = (R.conf * 100) + '%';
+    $('cBar').style.background = R.state !== 'moving' ? 'var(--cyan)' : R.conf > 0.5 ? 'var(--good)' : 'var(--mid)';
+    $('cVal').textContent = R.range != null ? Math.round(R.conf * 100) + '%' : '';
+    if (S.running) kickRadar();
+  }
+  function kickRadar() {
+    if (R.loop) return;
+    R.loop = true;
+    requestAnimationFrame((t) => { R.loop = false; drawRadar(t); });
+  }
+
   // ------------------------------------------------------------------ UI state
   function setStatus(t, cls) { const s = $('status'); s.textContent = t; s.className = 'pill' + (cls ? ' ' + cls : ''); }
   function setRunningUI(on) {
+    if (!on) { setR('none', null, 0); R.trail = []; }
+    kickRadar();
     const btn = $('startBtn');
     btn.textContent = on ? 'Stop' : 'Start sensing';
     btn.classList.toggle('stop', on);
@@ -480,6 +591,7 @@
   window.addEventListener('resize', () => { fitCanvas($('heat')); drawBreath(S.lastBreath); });
 
   clearCanvas($('heat')); clearCanvas($('wave'));
+  kickRadar();
   if (!window.isSecureContext) showError('This page must be served over HTTPS for microphone access.');
   updateDiag();
 })();
