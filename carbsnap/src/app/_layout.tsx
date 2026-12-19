@@ -1,5 +1,7 @@
 import { Stack } from 'expo-router/stack';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { loadWebFonts } from '../ui/fonts';
 import { I18nManager, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '../store/store';
@@ -13,7 +15,11 @@ if (Platform.OS !== 'web' && !I18nManager.isRTL) {
 function Gate() {
   const { ready, state } = useStore();
   const c = useColors();
-  if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  const [fonts, setFonts] = useState(Platform.OS !== 'web');
+  useEffect(() => {
+    if (!fonts) loadWebFonts().finally(() => setFonts(true));
+  }, [fonts]);
+  if (!ready || !fonts) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   const onboarded = !!state.profile && !!state.settings;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>

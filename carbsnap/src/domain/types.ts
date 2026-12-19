@@ -36,6 +36,8 @@ export interface Food {
   nameEn?: string;
   carbsPer100g: number;
   source: FoodSource;
+  fat?: number | null;
+  portions?: { label: string; grams: number }[];
 }
 
 export interface MealItem {
@@ -50,13 +52,20 @@ export interface MealItem {
   confidence: number;
   highFatOrProtein: boolean;
   editedByUser: boolean;
+  /** Where the carb value came from, shown to the user. */
+  source?: FoodSource;
+  /** Chosen household portion, e.g. "כוס" (grams may be a multiple of it). */
+  portionLabel?: string;
 }
 
 export type MealTag = 'exercise' | 'sick' | 'stress' | 'high_fat';
 
 export interface Meal {
   id: string;
+  /** A data: URI, a file URI, or `demo:<key>` for the bundled sample photos. */
   photoUri?: string;
+  /** Short dish name ("שניצל עם אורז"); falls back to the item names. */
+  title?: string;
   eatenAt: string; // ISO
   items: MealItem[];
   totalCarbs: number;
@@ -75,6 +84,13 @@ export interface SavedMeal {
   id: string;
   name: string;
   items: MealItem[];
+}
+
+/** One glucose value. `cgm` readings arrive every ~5 minutes (sensor or Nightscout later); `manual` from a meter. */
+export interface GlucoseReading {
+  at: string; // ISO
+  mgdl: number;
+  source: 'cgm' | 'manual';
 }
 
 export interface ClinicVisit {

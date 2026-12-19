@@ -47,12 +47,13 @@ export const palette = {
 export type Colors = { [K in keyof (typeof palette)['light']]: string };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 8, md: 12, lg: 20, pill: 999 } as const;
+export const radius = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 } as const;
 
 /** iOS text-style scale; `display` is the carb total, shown large like a clock. */
 export const type = {
-  display: { fontSize: 72, lineHeight: 76, fontWeight: '600' },
-  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
+  display: { fontSize: 72, lineHeight: 76, fontWeight: '600', letterSpacing: -1.5 },
+  hero: { fontSize: 44, lineHeight: 48, fontWeight: '600', letterSpacing: -0.8 },
+  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.4 },
   title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   title2: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
   headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
@@ -65,7 +66,7 @@ export const type = {
 
 export type TypeVariant = keyof typeof type;
 
-export const fontFamily = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Hebrew", "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif';
+export const fontFamily = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Hebrew", Heebo, "Segoe UI", Roboto, Arial, sans-serif';
 
 /** Minimum touch target; kid mode uses the larger one. */
 export const touch = { min: 44, kid: 64 } as const;

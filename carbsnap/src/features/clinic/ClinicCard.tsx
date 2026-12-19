@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { clinicDay, clinicPhase, completeness, mealsInWindow, parseLocalDate, type MissingField } from '../../domain/clinicWeek';
 import type { ClinicVisit, Meal } from '../../domain/types';
+import { Icon } from '../../ui/Icon';
 import { Section } from '../../ui/Layout';
-import { mealTitle, timeLabel } from '../../ui/MealResponseCard';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
+import { mealTitle, timeLabel } from '../meal/mealView';
 
 export const MISSING_HE: Record<MissingField, string> = {
   bgBefore: 'סוכר לפני',
@@ -16,6 +17,18 @@ export const MISSING_HE: Record<MissingField, string> = {
 
 export function formatDateHe(ymd: string): string {
   return parseLocalDate(ymd).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** Seven segments, one per day of the clinic week: done days filled, today outlined. */
+export function WeekDots({ day }: { day: number }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`יום ${day} מתוך 7`}>
+      {Array.from({ length: 7 }, (_, i) => (
+        <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < day - 1 ? c.inRange : i === day - 1 ? c.action : c.surfaceAlt }} />
+      ))}
+    </View>
+  );
 }
 
 export function Meter({ ratio, label }: { ratio: number; label: string }) {
@@ -28,8 +41,9 @@ export function Meter({ ratio, label }: { ratio: number; label: string }) {
   );
 }
 
-/** Clinic-week status: day N of 7, completeness meter, and what is still missing. */
-export function ClinicCard({ visit, meals, now, showMissing = true }: { visit: ClinicVisit; meals: Meal[]; now: Date; showMissing?: boolean }) {
+/** Clinic-week status: which day of 7, how complete the diary is, and what is still missing. */
+export function ClinicCard({ visit, meals, now, compact }: { visit: ClinicVisit; meals: Meal[]; now: Date; compact?: boolean }) {
+  const c = useColors();
   const phase = clinicPhase(visit.visitDate, now);
   const inWindow = mealsInWindow(meals, visit.visitDate);
   const comp = completeness(inWindow, now);
@@ -38,31 +52,60 @@ export function ClinicCard({ visit, meals, now, showMissing = true }: { visit: C
 
   if (phase === 'before') {
     return (
-      <Section heading="ביקורת">
-        <Text variant="headline">ביקורת ב{formatDateHe(visit.visitDate)}</Text>
-        <Text tone="secondary">שבוע המעקב יתחיל בעוד {daysToStart} ימים. תקבלו תזכורת ביום הראשון.</Text>
+      <Section>
+        <Text variant="footnote" tone="secondary">הביקורת הבאה</Text>
+        <Text variant="headline">{formatDateHe(visit.visitDate)}</Text>
+        <Text tone="secondary">שבוע המעקב מתחיל בעוד {daysToStart} ימים.</Text>
       </Section>
     );
   }
 
-  return (
-    <Section heading={phase === 'active' ? `שבוע מעקב · יום ${day} מתוך 7` : 'שבוע המעקב הסתיים'}>
-      <View style={{ gap: space.md }}>
-        <Text variant="headline">ביקורת ב{formatDateHe(visit.visitDate)}</Text>
-        <Meter ratio={comp.ratio} label={`${comp.complete} מתוך ${comp.meals} ארוחות מלאות`} />
-        <Text tone="secondary" numeric>
-          {comp.meals === 0 ? 'עוד לא נרשמו ארוחות בשבוע הזה.' : `${comp.complete} מתוך ${comp.meals} ארוחות מלאות`}
-        </Text>
-        {showMissing && comp.incomplete.length > 0 ? (
-          <View style={{ gap: space.sm }}>
-            {comp.incomplete.slice(0, 5).map(({ meal, missing }) => (
-              <Text key={meal.id} tone="action" accessibilityRole="link" onPress={() => router.push(`/meal/${meal.id}`)}>
-                {new Date(meal.eatenAt).toLocaleDateString('he-IL', { weekday: 'short' })} {timeLabel(meal.eatenAt)} · {mealTitle(meal)}: חסר {missing.map((m) => MISSING_HE[m]).join(', ')}
-              </Text>
-            ))}
-          </View>
-        ) : null}
+  const body = (
+    <View style={{ gap: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="footnote" tone="secondary">{phase === 'active' ? `שבוע מעקב · יום ${day} מתוך 7` : 'שבוע המעקב הסתיים'}</Text>
+          <Text variant="headline">ביקורת ב{formatDateHe(visit.visitDate)}</Text>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text variant="title" numeric>{Math.round(comp.ratio * 100)}%</Text>
+          <Text variant="caption" tone="secondary">היומן מלא</Text>
+        </View>
       </View>
-    </Section>
+      {day ? <WeekDots day={day} /> : <Meter ratio={comp.ratio} label={`${comp.complete} מתוך ${comp.meals} ארוחות מלאות`} />}
+      <Text variant="subhead" tone="secondary" numeric>
+        {comp.meals === 0 ? 'עוד לא נרשמו ארוחות בשבוע הזה.' : `${comp.complete} מתוך ${comp.meals} ארוחות מלאות${comp.incomplete.length ? ` · ${comp.incomplete.length} חסרות ערך` : ''}`}
+      </Text>
+      {!compact && comp.incomplete.length > 0 ? (
+        <View style={{ gap: space.xs }}>
+          {comp.incomplete.slice(0, 6).map(({ meal, missing }) => (
+            <Pressable key={meal.id} accessibilityRole="link" onPress={() => router.push(`/meal/${meal.id}`)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+              <View style={{ flex: 1 }}>
+                <Text variant="subhead" numberOfLines={1}>{mealTitle(meal)}</Text>
+                <Text variant="footnote" tone="secondary">
+                  {new Date(meal.eatenAt).toLocaleDateString('he-IL', { weekday: 'short' })} {timeLabel(meal.eatenAt)} · חסר {missing.map((m) => MISSING_HE[m]).join(', ')}
+                </Text>
+              </View>
+              <Text variant="subhead" tone="action">השלמה</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
+
+  if (compact) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityHint="פותח את היומן" onPress={() => router.push('/log')}
+        style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, opacity: pressed ? 0.85 : 1, gap: space.md })}>
+        {body}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Text variant="subhead" tone="action">ליומן ולדוח לרופאה</Text>
+          <Icon name="chevron" size={14} color={c.actionText} />
+        </View>
+      </Pressable>
+    );
+  }
+  return <Section>{body}</Section>;
 }

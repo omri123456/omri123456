@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { loadTzameretRows } from '../data/catalog';
+import { buildDemoWeek } from '../demo/demoWeek';
 import type { Role } from '../domain/types';
 import { SettingsForm } from '../features/profile/SettingsForm';
 import { useStore } from '../store/store';
@@ -17,7 +19,8 @@ const ROLES: { role: Role; label: string }[] = [
 ];
 
 export default function Onboarding() {
-  const { completeOnboarding } = useStore();
+  const { completeOnboarding, loadDemo } = useStore();
+  const [loadingDemo, setLoadingDemo] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [role, setRole] = useState<Role | null>(null);
   const [name, setName] = useState('');
@@ -43,12 +46,29 @@ export default function Onboarding() {
   }
 
   return (
-    <Screen title="ברוכים הבאים">
+    <Screen overline="CarbSnap" title="ברוכים הבאים">
       <Text variant="title2">מצלמים את הצלחת, ומקבלים מספר פחמימות ברור ושקוף.</Text>
       <Text tone="secondary">
-        האפליקציה עוזרת להעריך פחמימות ולמלא את יומן הארוחות לפני הביקורת. בגרסה הזו כל הנתונים נשמרים רק במכשיר הזה.
+        ערכי הפחמימות מגיעים ממאגר התזונה הלאומי של משרד הבריאות (צמרת), עם טווח במקום מספר אחד. היומן לפני הביקורת מתמלא תוך כדי. בגרסה הזו הנתונים נשמרים רק במכשיר הזה.
       </Text>
 
+      <Section>
+        <View style={{ gap: space.sm }}>
+          <Text variant="headline">רוצים לראות איך זה נראה?</Text>
+          <Text tone="secondary">שבוע לדוגמה: ארוחות ממאכלים אמיתיים מהמאגר, יומן ביקורת בעיצומו ועקומות סוכר מדומות. אפשר למחוק בכל רגע.</Text>
+          <Button kind="secondary" label={loadingDemo ? 'טוען…' : 'לנסות עם שבוע לדוגמה'} disabled={loadingDemo}
+            onPress={async () => {
+              setLoadingDemo(true);
+              try {
+                loadDemo(buildDemoWeek(await loadTzameretRows(), new Date()));
+              } finally {
+                setLoadingDemo(false);
+              }
+            }} />
+        </View>
+      </Section>
+
+      <Text variant="title2" accessibilityRole="header">או להתחיל עם הנתונים שלי</Text>
       <Section heading="מי משתמש?">
         <View style={{ gap: space.sm }}>
           <Row style={{ flexWrap: 'wrap' }}>

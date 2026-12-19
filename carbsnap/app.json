@@ -25,7 +25,9 @@
     },
     "plugins": [
       "expo-router",
-      "expo-localization"
+      "expo-localization",
+      "expo-font",
+      "expo-asset"
     ],
     "scheme": "carbsnap",
     "experiments": {

@@ -66,7 +66,9 @@ export function observations(meals: Meal[], format: (mgdl: number) => string): O
     const bottom = stats[stats.length - 1];
     if (top.medianRise - bottom.medianRise >= 30) {
       out.push({
-        text: `ב${SLOT_LABELS_HE[top.slot]} הסוכר עלה בשעתיים שאחרי בכ-${format(top.medianRise)} (חציון, ${top.count} ארוחות), לעומת כ-${format(bottom.medianRise)} ב${SLOT_LABELS_HE[bottom.slot]}.`,
+        text: `ב${SLOT_LABELS_HE[top.slot]} הסוכר עלה בשעתיים שאחרי בכ-${format(top.medianRise)} (חציון, ${top.count} ארוחות), ${
+          bottom.medianRise >= 0 ? `לעומת עלייה של כ-${format(bottom.medianRise)}` : `ואילו ב${SLOT_LABELS_HE[bottom.slot]} הוא ירד בכ-${format(-bottom.medianRise)}`
+        }${bottom.medianRise >= 0 ? ` ב${SLOT_LABELS_HE[bottom.slot]}` : ''}.`,
         question: `שאלה לביקורת: האם כדאי לבדוק את יחס הפחמימה של ${SLOT_LABELS_HE[top.slot]}?`,
       });
     }

@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router/tabs';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useColors } from '../../ui/theme';
 import { fontFamily } from '../../ui/tokens';
@@ -14,13 +14,25 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: c.actionText,
         tabBarInactiveTintColor: c.textSecondary,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.separator },
+        tabBarStyle: Platform.OS === 'web'
+          ? ({ backgroundColor: c.bg === '#000000' ? 'rgba(28,28,30,0.82)' : 'rgba(255,255,255,0.82)', borderTopColor: c.separator, backdropFilter: 'saturate(180%) blur(20px)', position: 'absolute' } as object)
+          : { backgroundColor: c.surface, borderTopColor: c.separator },
         tabBarLabelStyle: Platform.OS === 'web' ? { fontFamily, fontSize: 11 } : { fontSize: 11 },
         sceneStyle: { backgroundColor: c.bg },
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'היום', tabBarIcon: tab('today') }} />
-      <Tabs.Screen name="capture" options={{ title: 'צילום', tabBarIcon: tab('camera') }} />
+      <Tabs.Screen
+        name="capture"
+        options={{
+          title: 'צילום',
+          tabBarIcon: ({ focused }) => (
+            <View style={{ width: 44, height: 30, borderRadius: 15, backgroundColor: focused ? c.action : c.actionText, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="camera" color="#FFFFFF" size={20} />
+            </View>
+          ),
+        }}
+      />
       <Tabs.Screen name="log" options={{ title: 'יומן', tabBarIcon: tab('log') }} />
       <Tabs.Screen name="family" options={{ title: 'משפחה', tabBarIcon: tab('family') }} />
     </Tabs>

@@ -7,11 +7,13 @@ import { observations } from '../../domain/patterns';
 import { formatGlucose } from '../../domain/units';
 import { ClinicCard } from '../../features/clinic/ClinicCard';
 import { downloadText, printHtml } from '../../features/clinic/exportFile';
+import { DemoBanner } from '../../features/demo/DemoBanner';
 import { useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
-import { Chip, Field } from '../../ui/Field';
-import { Row, Screen, Section } from '../../ui/Layout';
-import { MealResponseCard } from '../../ui/MealResponseCard';
+import { Field } from '../../ui/Field';
+import { Divider, Row, Screen, Section } from '../../ui/Layout';
+import { MealRow } from '../../ui/MealResponseCard';
+import { Segmented } from '../../ui/Segmented';
 import { Text } from '../../ui/Text';
 import { space } from '../../ui/tokens';
 
@@ -21,7 +23,7 @@ export default function Log() {
   const { state, setClinicVisit } = useStore();
   const settings = state.settings!;
   const unit = settings.glucoseUnit;
-  const [view, setView] = useState<'list' | 'patterns'>('list');
+  const [view, setView] = useState<'meals' | 'clinic' | 'patterns'>('meals');
   const [visitText, setVisitText] = useState(state.clinicVisit?.visitDate ?? '');
   const [visitError, setVisitError] = useState<string | null>(null);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
@@ -60,80 +62,93 @@ export default function Log() {
 
   const obs = observations(state.meals, (v) => `${formatGlucose(v, unit)} ${unit}`);
 
+  // Group meals by day, newest first, with each day's carb total.
+  const days: { ymd: string; label: string; total: number; meals: typeof state.meals }[] = [];
+  for (const m of state.meals) {
+    const ymd = toYmd(new Date(m.eatenAt));
+    let d = days.find((x) => x.ymd === ymd);
+    if (!d) {
+      const date = new Date(m.eatenAt);
+      const isToday = ymd === toYmd(now);
+      d = { ymd, label: isToday ? 'היום' : date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }), total: 0, meals: [] };
+      days.push(d);
+    }
+    d.meals.push(m);
+    d.total += m.totalCarbs;
+  }
+
   return (
     <Screen title="יומן">
-      <Section heading="הביקורת הבאה" footer="שבוע לפני התאריך נפתח שבוע מעקב, והאפליקציה מראה מה חסר ביומן.">
-        <View style={{ gap: space.md }}>
-          <Field label="תאריך הביקורת" inputType="date" value={visitText} onChangeText={setVisitText} error={visitError} placeholder="2027-01-15" />
-          <Row style={{ flexWrap: 'wrap' }}>
-            <Button kind="secondary" label="שמירת התאריך" onPress={saveVisit} />
-            {visit ? <Button kind="plain" label="הסרה" onPress={() => { setClinicVisit(null); setVisitText(''); }} /> : null}
-          </Row>
-        </View>
-      </Section>
+      <DemoBanner />
+      <Segmented value={view} onChange={setView} options={[{ value: 'meals', label: 'ארוחות' }, { value: 'clinic', label: 'ביקורת' }, { value: 'patterns', label: 'דפוסים' }]} />
 
-      {visit ? (
-        <>
-          <ClinicCard visit={visit} meals={state.meals} now={now} />
-          <Section heading="דוח לרופאה">
-            <View style={{ gap: space.md }}>
-              <Text tone="secondary" numeric>
-                {reportMeals.length} ארוחות בשבוע המעקב. שורה לכל ארוחה: שעה, מזון, פחמימות, אינסולין לאוכל ולתיקון, סוכר לפני ואחרי, הערות.
-              </Text>
-              <Row style={{ flexWrap: 'wrap' }}>
-                <Button icon="export" label="PDF" onPress={() => exportReport('pdf')} disabled={reportMeals.length === 0} />
-                <Button kind="secondary" icon="export" label="CSV" onPress={() => exportReport('csv')} disabled={reportMeals.length === 0} />
+      {view === 'meals' ? (
+        days.length === 0 ? (
+          <Text tone="secondary">היומן ריק. ארוחות שנשמרות מופיעות כאן.</Text>
+        ) : (
+          days.map((d) => (
+            <Section key={d.ymd}>
+              <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
+                <Text variant="headline" accessibilityRole="header">{d.label}</Text>
+                <Text variant="subhead" tone="secondary" numeric>{Math.round(d.total)} ג׳ פחמימות</Text>
               </Row>
-              {exportMsg ? <Text variant="footnote" tone="secondary">{exportMsg}</Text> : null}
+              {d.meals.map((m, i) => (
+                <View key={m.id}>
+                  {i > 0 ? <Divider /> : null}
+                  <MealRow meal={m} unit={unit} onPress={() => router.push(`/meal/${m.id}`)} />
+                </View>
+              ))}
+            </Section>
+          ))
+        )
+      ) : null}
+
+      {view === 'clinic' ? (
+        <>
+          {visit ? <ClinicCard visit={visit} meals={state.meals} now={now} /> : null}
+          {visit ? (
+            <Section heading="דוח לרופאה">
+              <View style={{ gap: space.md }}>
+                <Text tone="secondary" numeric>
+                  {reportMeals.length} ארוחות בשבוע המעקב, שורה לכל ארוחה: שעה, מזון, פחמימות, אינסולין לאוכל ולתיקון, סוכר לפני ואחרי, הערות.
+                </Text>
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Button icon="export" label="PDF לרופאה" onPress={() => exportReport('pdf')} disabled={reportMeals.length === 0} />
+                  <Button kind="secondary" icon="export" label="CSV" onPress={() => exportReport('csv')} disabled={reportMeals.length === 0} />
+                </Row>
+                {exportMsg ? <Text variant="footnote" tone="secondary">{exportMsg}</Text> : null}
+              </View>
+            </Section>
+          ) : null}
+          <Section heading="תאריך הביקורת" footer="שבוע לפני התאריך נפתח שבוע מעקב, והאפליקציה מראה מה חסר ביומן.">
+            <View style={{ gap: space.md }}>
+              <Field label="תאריך" inputType="date" value={visitText} onChangeText={setVisitText} error={visitError} placeholder="2027-01-15" />
+              <Row style={{ flexWrap: 'wrap' }}>
+                <Button kind="secondary" label="שמירת התאריך" onPress={saveVisit} />
+                {visit ? <Button kind="plain" label="הסרה" onPress={() => { setClinicVisit(null); setVisitText(''); }} /> : null}
+              </Row>
             </View>
           </Section>
         </>
       ) : null}
 
-      <Row>
-        <Chip label="ארוחות" selected={view === 'list'} onPress={() => setView('list')} />
-        <Chip label="דפוסים" selected={view === 'patterns'} onPress={() => setView('patterns')} />
-      </Row>
-
-      {view === 'list' ? (
-        state.meals.length === 0 ? (
-          <Text tone="secondary">היומן ריק. ארוחות שנשמרות מופיעות כאן.</Text>
-        ) : (
-          <View style={{ gap: space.md }}>
-            {state.meals.map((m, i) => {
-              const day = toYmd(new Date(m.eatenAt));
-              const showDay = i === 0 || toYmd(new Date(state.meals[i - 1].eatenAt)) !== day;
-              return (
-                <View key={m.id} style={{ gap: space.sm }}>
-                  {showDay ? (
-                    <Text variant="footnote" tone="secondary" accessibilityRole="header">
-                      {new Date(m.eatenAt).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}
-                    </Text>
-                  ) : null}
-                  <MealResponseCard meal={m} unit={unit} onPress={() => router.push(`/meal/${m.id}`)} />
-                </View>
-              );
-            })}
-          </View>
-        )
-      ) : (
+      {view === 'patterns' ? (
         <View style={{ gap: space.md }}>
+          <Text tone="secondary">תצפיות מהיומן לשיחה עם הצוות. האפליקציה לא ממליצה לשנות יחס או מינון.</Text>
           {obs.length === 0 ? (
-            <Text tone="secondary">
-              דפוסים מופיעים כשיש לפחות 3 ארוחות מאותו סוג עם סוכר לפני ואחרי. אלה תצפיות לשיחה עם הצוות, לא המלצה לשנות מינון.
-            </Text>
+            <Text tone="secondary">דפוסים מופיעים כשיש לפחות 3 ארוחות מאותו סוג עם סוכר לפני ואחרי.</Text>
           ) : (
             obs.map((o) => (
               <Section key={o.text}>
                 <View style={{ gap: space.sm }}>
-                  <Text>{o.text}</Text>
+                  <Text variant="headline">{o.text}</Text>
                   <Text tone="secondary">{o.question}</Text>
                 </View>
               </Section>
             ))
           )}
         </View>
-      )}
+      ) : null}
     </Screen>
   );
 }

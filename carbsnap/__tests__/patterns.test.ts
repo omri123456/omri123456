@@ -25,3 +25,10 @@ describe('patterns', () => {
     expect(obs[0].text + obs[0].question).not.toMatch(/יחידות|להזריק|להוריד|להעלות את המינון/);
   });
 });
+
+it('phrases a drop as a drop, not a negative number', () => {
+  const meals = [meal(7, 100, 190), meal(8, 110, 200), meal(7, 120, 200), meal(19, 140, 120), meal(19, 150, 130), meal(20, 150, 135)];
+  const [o] = observations(meals, (v) => `${v}`);
+  expect(o.text).toContain('ירד בכ-20');
+  expect(o.text).not.toMatch(/(^|[\s(])-\d|\d-/);
+});

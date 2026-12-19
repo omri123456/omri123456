@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ClinicVisit, Food, Meal, PatientSettings, Profile, SavedMeal } from '../domain/types';
+import type { ClinicVisit, Food, GlucoseReading, Meal, PatientSettings, Profile, SavedMeal } from '../domain/types';
+import type { DemoWeek } from '../demo/demoWeek';
 
 /**
  * Phase-0 storage: everything stays on this device (localStorage on the web).
@@ -13,9 +14,12 @@ export interface AppState {
   meals: Meal[];
   savedMeals: SavedMeal[];
   clinicVisit: ClinicVisit | null;
+  readings: GlucoseReading[];
+  /** True while the sample week is loaded; the UI labels everything as sample data. */
+  isDemo: boolean;
 }
 
-const EMPTY: AppState = { profile: null, settings: null, foods: [], meals: [], savedMeals: [], clinicVisit: null };
+const EMPTY: AppState = { profile: null, settings: null, foods: [], meals: [], savedMeals: [], clinicVisit: null, readings: [], isDemo: false };
 const KEY = 'carbsnap:v1';
 
 export function newId(): string {
@@ -35,6 +39,7 @@ interface Store {
   addSavedMeal: (m: Omit<SavedMeal, 'id'>) => void;
   removeSavedMeal: (id: string) => void;
   setClinicVisit: (v: ClinicVisit | null) => void;
+  loadDemo: (week: DemoWeek) => void;
   resetAll: () => void;
 }
 
@@ -82,6 +87,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addSavedMeal: (m) => update((s) => ({ ...s, savedMeals: [...s.savedMeals, { ...m, id: newId() }] })),
       removeSavedMeal: (id) => update((s) => ({ ...s, savedMeals: s.savedMeals.filter((m) => m.id !== id) })),
       setClinicVisit: (clinicVisit) => update((s) => ({ ...s, clinicVisit })),
+      loadDemo: (w) =>
+        update(() => ({ ...EMPTY, profile: w.profile, settings: w.settings, meals: w.meals, readings: w.readings, clinicVisit: w.clinicVisit, isDemo: true })),
       resetAll: () => update(() => EMPTY),
     }),
     [ready, state, update],

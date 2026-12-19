@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'today' | 'camera' | 'log' | 'family' | 'plus' | 'close' | 'alert' | 'check' | 'arrowUp' | 'arrowDown' | 'chevron' | 'settings' | 'export';
+export type IconName = 'today' | 'camera' | 'log' | 'family' | 'plus' | 'close' | 'alert' | 'check' | 'arrowUp' | 'arrowDown' | 'chevron' | 'back' | 'settings' | 'export' | 'plate' | 'gallery' | 'trendFlat' | 'trendUpSlight' | 'trendDownSlight' | 'person' | 'search' | 'bolt';
 
 /** Simple stroke icons (24×24). Decorative unless the caller gives an accessibility label. */
 export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: string }) {
@@ -19,6 +19,15 @@ export function Icon({ name, size = 24, color }: { name: IconName; size?: number
       {name === 'arrowDown' && <Path d="M12 5v14M6 13l6 6 6-6" {...p} />}
       {name === 'chevron' && <Path d="M15 6l-6 6 6 6" {...p} />}
       {name === 'settings' && (<><Circle cx={12} cy={12} r={3} {...p} /><Path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" {...p} /></>)}
+      {name === 'back' && <Path d="M9 6l6 6-6 6" {...p} />}
+      {name === 'plate' && (<><Circle cx={12} cy={12} r={8.5} {...p} /><Circle cx={12} cy={12} r={4.5} {...p} /></>)}
+      {name === 'gallery' && (<><Rect x={3.5} y={4.5} width={17} height={15} rx={2.5} {...p} /><Circle cx={9} cy={9.5} r={1.6} {...p} /><Path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 3.5" {...p} /></>)}
+      {name === 'trendFlat' && <Path d="M20 12H5M10 7l-5 5 5 5" {...p} />}
+      {name === 'trendUpSlight' && <Path d="M19 16L6 8M12 7.5H6v6" {...p} />}
+      {name === 'trendDownSlight' && <Path d="M19 8L6 16M12 16.5H6v-6" {...p} />}
+      {name === 'person' && (<><Circle cx={12} cy={8.5} r={3.5} {...p} /><Path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6" {...p} /></>)}
+      {name === 'search' && (<><Circle cx={11} cy={11} r={6} {...p} /><Path d="M15.5 15.5L20 20" {...p} /></>)}
+      {name === 'bolt' && <Path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" {...p} />}
       {name === 'export' && <Path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13" {...p} />}
     </Svg>
   );
