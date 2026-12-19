@@ -1,0 +1,83 @@
+/** Shared domain types. All glucose values are stored in mg/dL; conversion happens only for display. */
+
+export type GlucoseUnit = 'mg/dL' | 'mmol/L';
+export type Role = 'kid' | 'teen' | 'adult' | 'parent';
+export type DeliveryMethod = 'pump' | 'pens';
+
+/** One row of the insulin-to-carb ratio schedule: from `start` (HH:MM) until the next row's start. */
+export interface IcrScheduleEntry {
+  start: string;
+  icr: number; // grams of carbs covered by 1 unit
+}
+
+export interface PatientSettings {
+  deliveryMethod: DeliveryMethod;
+  pumpModel: string;
+  cgmModel: string;
+  insulinType: string;
+  icrSchedule: IcrScheduleEntry[];
+  isf: number; // mg/dL lowered by 1 unit
+  targetBg: number; // mg/dL
+  insulinDurationHours: number;
+  glucoseUnit: GlucoseUnit;
+}
+
+export interface Profile {
+  role: Role;
+  displayName: string;
+  disclaimerAcceptedAt: string;
+}
+
+export type FoodSource = 'label' | 'user' | 'tzameret' | 'usda';
+
+export interface Food {
+  id: string;
+  nameHe: string;
+  nameEn?: string;
+  carbsPer100g: number;
+  source: FoodSource;
+}
+
+export interface MealItem {
+  id: string;
+  foodId: string;
+  nameHe: string;
+  carbsPer100g: number;
+  grams: number;
+  gramsLow: number;
+  gramsHigh: number;
+  /** 0..1. Items the user weighed or typed in are 1. */
+  confidence: number;
+  highFatOrProtein: boolean;
+  editedByUser: boolean;
+}
+
+export type MealTag = 'exercise' | 'sick' | 'stress' | 'high_fat';
+
+export interface Meal {
+  id: string;
+  photoUri?: string;
+  eatenAt: string; // ISO
+  items: MealItem[];
+  totalCarbs: number;
+  carbsLow: number;
+  carbsHigh: number;
+  mealInsulin: number | null;
+  correctionInsulin: number | null;
+  bgBefore: number | null; // mg/dL
+  bgAfter2h: number | null; // mg/dL
+  bgAfterAt: string | null;
+  tags: MealTag[];
+  note: string;
+}
+
+export interface SavedMeal {
+  id: string;
+  name: string;
+  items: MealItem[];
+}
+
+export interface ClinicVisit {
+  visitDate: string; // YYYY-MM-DD
+  exportedAt: string | null;
+}
