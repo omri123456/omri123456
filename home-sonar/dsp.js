@@ -200,7 +200,7 @@
         fs: 48000, N: 2048, f0: 18000, f1: 20000, chirpDur: 0.010,
         maxRange: 5, minRange: 0.3, binSize: 0.02, bgTime: 4,
         breathWindow: 30, breathMinWindow: 12, breathLo: 0.1, breathHi: 0.5,
-        breathQuality: 0.2, breathMinSnrDb: 12, motionThresh: 4.5, lockRange: null,
+        breathQuality: 0.2, breathMinSnrDb: 12, motionThresh: 4.5, minSignalDb: 15, lockRange: null,
       }, opts || {});
       this.o = o;
       const fs = o.fs, N = o.N;
@@ -309,7 +309,11 @@
       const nf = [];
       for (let k = this.maxLag + 8; k < N - 32; k += 2) nf.push(mag2[(l0 + k) % N]);
       const noise = median(nf) || 1e-30;
-      const snrDb = 10 * Math.log10(mag2[l0] / noise);
+      let snrDb = 10 * Math.log10(mag2[l0] / noise);
+      if (!isFinite(snrDb)) snrDb = 0;
+      // Without a clear direct path there is no sonar: never report targets from noise.
+      this.signalOk = this.signalOk == null ? snrDb >= this.o.minSignalDb
+        : this.signalOk ? snrDb >= this.o.minSignalDb - 3 : snrDb >= this.o.minSignalDb;
 
       // --- range profile: baseband, binned, normalised by direct path ---
       const nb = this.nBins, D = this.D;
@@ -354,7 +358,8 @@
       const warm = this.frames > this.frameRate * 1.0;
       const dt = 1 / this.frameRate, T = this.target;
       if (T) T.range += T.vel * dt; // predict
-      if (warm && best >= 0 && bestV > this.o.motionThresh * mNoise) {
+      if (!this.signalOk) { this.target = null; this.targetHold = 0; }
+      else if (warm && best >= 0 && bestV > this.o.motionThresh * mNoise) {
         // sub-bin refinement (parabolic)
         let rr = this.binRange[best];
         if (best > this.minBin && best < nb - 1) {
@@ -374,7 +379,7 @@
           T.strength = strength; T.miss = 0;
         }
         this.targetHold = Math.round(1.5 * this.frameRate);
-      } else if (T) {
+      } else if (this.target) {
         T.vel *= 0.9;
         if (--this.targetHold <= 0) this.target = null;
       }
@@ -391,13 +396,14 @@
       if (this.frames % Math.max(1, Math.round(this.frameRate)) === 0 &&
           this.histCount >= this.o.breathMinWindow * this.frameRate) {
         this.breath = this.analyzeBreathing();
+        if (!this.signalOk) this.breath.rate = null;
         breathUpdated = true;
       }
 
       return {
         index: this.frames - 1,
         t: (this.frames - 1) / this.frameRate,
-        snrDb, lag0: l0, relocked,
+        snrDb, signalOk: this.signalOk, lag0: l0, relocked,
         mag, motion,
         target: this.target ? { range: this.target.range, strength: this.target.strength } : null,
         breath: breathUpdated ? this.breath : null,

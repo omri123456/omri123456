@@ -116,6 +116,7 @@
     S.sink = ctx.createGain(); S.sink.gain.value = 0; S.sink.connect(ctx.destination);
     const forward = (data, start) => {
       S.audioChunks++;
+      if (S.rec) recordChunk(data);
       if (S.worker) S.worker.postMessage({ type: 'audio', data, start }, [data.buffer]);
     };
     if (ctx.audioWorklet && window.AudioWorkletNode) {
@@ -282,7 +283,7 @@
     if (f.target) {
       $('targetVal').textContent = f.target.range.toFixed(2) + ' m';
       $('targetSub').textContent = 'strength ×' + f.target.strength.toFixed(0);
-    } else { $('targetVal').textContent = '—'; $('targetSub').textContent = 'no motion'; }
+    } else { $('targetVal').textContent = '—'; $('targetSub').textContent = f.signalOk === false ? 'no sonar signal' : 'no motion'; }
     const snr = f.snrDb;
     $('snrVal').textContent = snr.toFixed(0) + ' dB';
     const bar = $('snrBar');
@@ -391,7 +392,10 @@
       add('context state', S.ctx.state);
     }
     add('input path', S.inputPath || '—');
-    if (S.applied) add('applied mic settings', esc(JSON.stringify(S.applied)));
+    if (S.applied) {
+      add('applied mic settings', esc(JSON.stringify(S.applied)));
+      if (S.applied.echoCancellation !== false) add('⚠ echo cancellation', 'not confirmed off: iOS may be cancelling the sonar signal itself');
+    }
     if (S.track) add('mic label', esc(S.track.label || '(none)'));
     if (S.info) {
       add('band', `${S.info.f0}–${S.info.f1} Hz, N=${S.info.N}, chirp ${CHIRP_S * 1000} ms`);
@@ -423,6 +427,7 @@
   function updateRadarState(f) {
     const b = S.lastBreath, now = f.t;
     const breathing = b && b.rate != null;
+    if (f.signalOk === false) { setR('nosignal', null, 0); R.trail = []; return; }
     if (f.target) R.trail.push({ t: now, r: f.target.range });
     // stationary = the tracked range has stayed within 15 cm for the last 3 s
     const recent = R.trail.filter((p) => now - p.t <= 3);
@@ -445,6 +450,7 @@
     R.label = state === 'moving' ? `Moving · ${range.toFixed(2)} m`
       : state === 'breathing' ? `Still, breathing ${b.rate.toFixed(0)}/min · ${range.toFixed(2)} m`
       : state === 'still' ? `Present, still · ${range.toFixed(2)} m`
+      : state === 'nosignal' ? 'No sonar signal: uncover the bottom speaker, raise the volume'
       : 'No one detected';
   }
 
@@ -525,6 +531,8 @@
   // ------------------------------------------------------------------ UI state
   function setStatus(t, cls) { const s = $('status'); s.textContent = t; s.className = 'pill' + (cls ? ' ' + cls : ''); }
   function setRunningUI(on) {
+    $('recBtn').hidden = !(on && !S.demo);
+    if (!on) { S.rec = null; $('recBtn').disabled = false; $('recBtn').textContent = 'Record 10 s for analysis'; }
     if (!on) { setR('none', null, 0); R.trail = []; }
     kickRadar();
     const btn = $('startBtn');
@@ -542,6 +550,60 @@
   }
   function showError(msg, soft) { const e = $('errorBox'); e.textContent = msg; e.hidden = false; e.style.borderColor = soft ? 'var(--mid)' : ''; }
   function hideError() { $('errorBox').hidden = true; }
+
+
+  // ------------------------------------------------------------------ raw recording for offline analysis
+  const REC_S = 10;
+  function startRecording() {
+    if (!S.running || S.demo || S.rec) return;
+    const fs = S.ctx.sampleRate;
+    S.rec = { buf: new Float32Array(Math.round(fs * REC_S)), n: 0, fs, startedAt: new Date() };
+    $('recBtn').disabled = true;
+    $('recBtn').textContent = `Recording… ${REC_S} s (keep doing what you're testing)`;
+  }
+  function recordChunk(data) {
+    const r = S.rec, k = Math.min(data.length, r.buf.length - r.n);
+    r.buf.set(data.subarray(0, k), r.n); r.n += k;
+    const left = Math.ceil((r.buf.length - r.n) / r.fs);
+    $('recBtn').textContent = `Recording… ${left} s (keep doing what you're testing)`;
+    if (r.n >= r.buf.length) { S.rec = null; finishRecording(r); }
+  }
+  function wavFloat32(x, fs) {
+    const b = new ArrayBuffer(58 + x.length * 4), v = new DataView(b);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 50 + x.length * 4, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 18, true); v.setUint16(20, 3, true); v.setUint16(22, 1, true);
+    v.setUint32(24, fs, true); v.setUint32(28, fs * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 32, true); v.setUint16(36, 0, true);
+    str(38, 'fact'); v.setUint32(42, 4, true); v.setUint32(46, x.length, true);
+    str(50, 'data'); v.setUint32(54, x.length * 4, true);
+    for (let i = 0; i < x.length; i++) v.setFloat32(58 + i * 4, x[i], true);
+    return b;
+  }
+  async function finishRecording(r) {
+    const stamp = r.startedAt.toISOString().replace(/[:.]/g, '-');
+    const meta = {
+      app: 'home-sonar', recordedAt: r.startedAt.toISOString(), seconds: REC_S, sampleRate: r.fs,
+      band: S.info ? [S.info.f0, S.info.f1] : null, N, chirpMs: CHIRP_S * 1000, volume: +$('vol').value,
+      inputPath: S.inputPath, appliedMicSettings: S.applied, micLabel: S.track && S.track.label,
+      baseLatency: S.ctx && S.ctx.baseLatency, outputLatency: S.ctx && S.ctx.outputLatency,
+      lastSnrDb: S.lastFrame && S.lastFrame.snrDb, stats: S.lastStats, userAgent: navigator.userAgent,
+    };
+    const files = [
+      new File([wavFloat32(r.buf, r.fs)], `home-sonar-${stamp}.wav`, { type: 'audio/wav' }),
+      new File([JSON.stringify(meta, null, 2)], `home-sonar-${stamp}.json`, { type: 'application/json' }),
+    ];
+    $('recBtn').disabled = false; $('recBtn').textContent = 'Record 10 s for analysis';
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files, title: 'Home Sonar recording' }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    for (const f of files) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+  }
 
   // ------------------------------------------------------------------ CSV export
   async function exportCsv() {
@@ -563,6 +625,7 @@
   $('startBtn').addEventListener('click', () => (S.running ? stop() : start()));
   $('demoBtn').addEventListener('click', () => (S.running && S.demo ? stop() : startDemo()));
   $('exportBtn').addEventListener('click', exportCsv);
+  $('recBtn').addEventListener('click', startRecording);
   $('vol').addEventListener('input', () => {
     $('volVal').textContent = $('vol').value + '%';
     if (S.gain && S.ctx) S.gain.gain.setTargetAtTime(volume(), S.ctx.currentTime, 0.02);
