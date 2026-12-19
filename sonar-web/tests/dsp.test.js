@@ -163,3 +163,42 @@ test('works at 44.1 kHz and with a 16–18 kHz fallback band', () => {
   const r = proc.binRange[argmaxFrom(last.mag, proc.minBin)];
   assert.ok(Math.abs(r - 2.2) <= 0.03, `measured ${r}`);
 });
+
+test('a flickering near-field echo (phone/table) does not capture the tracker from a real walker', () => {
+  // Leakage tails near the phone fluctuate a little from chirp to chirp; that
+  // shows up as "motion" in the same bins forever. The walker must still win.
+  const rng = D.mulberry32(5);
+  const truth = (t) => 2.0 + 0.8 * Math.sin((2 * Math.PI * t) / 8);
+  const scene = new D.SimScene({ noise: 0.01, seed: 9, reflectors: [
+    { range: 0.42, gain: () => 0.06 * (1 + 0.25 * (rng() - 0.5)) }, // flicker
+    { range: 2.7, gain: 0.07 },
+    { range: truth, gain: (t) => 0.02 / truth(t) },
+  ] });
+  const proc = new D.SonarProcessor({});
+  const { frames } = run(scene, proc, 16);
+  let ok = 0, n = 0;
+  for (const f of frames) {
+    if (f.t < 4) continue;
+    n++;
+    if (f.target && Math.abs(f.target.range - truth(f.t)) < 0.2) ok++;
+  }
+  assert.ok(ok / n > 0.7, `tracked walker ${ok}/${n}`);
+});
+
+test('no sonar signal (chirp not arriving) never produces targets or breathing', () => {
+  // e.g. speaker covered, volume muted or iOS cancelling the chirp: mic hears only room noise + a hum
+  const rng = D.mulberry32(21);
+  const proc = new D.SonarProcessor({});
+  let targets = 0, rates = 0, frames = 0;
+  for (let i = 0; i < 23 * 20; i++) {
+    const x = new Float32Array(N);
+    for (let k = 0; k < N; k++) x[k] = 0.05 * (rng() - 0.5) + 0.2 * Math.sin(2 * Math.PI * 440 * (i * N + k) / FS);
+    const f = proc.process(x);
+    frames++;
+    if (f.target) targets++;
+    if (f.breath && f.breath.rate != null) rates++;
+    assert.equal(f.signalOk, false);
+  }
+  assert.equal(targets, 0);
+  assert.equal(rates, 0);
+});

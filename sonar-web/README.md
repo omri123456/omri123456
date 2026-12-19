@@ -46,6 +46,20 @@ The screen stays awake while sensing (Wake Lock). Sensing stops as soon as the p
 - **Breathing needs stillness.** It needs about 12–30 s of a still person, roughly 0.3–2 m away, ideally facing the phone. Fans, air conditioning and other movers in the room ruin it. It is not a medical device.
 - **Validation so far.** The DSP is unit-tested on synthetic signals (`npm test`) and has been exercised end to end in desktop Chromium. It has not yet been validated on a real iPhone.
 
+## Recording for offline analysis
+
+While sensing, tap **Record 10 s for analysis**. The app saves the raw mic signal as a 32-bit float WAV, plus a JSON file with the settings (sample rate, band, volume, the mic settings Safari applied, latency, and so on), and opens the share sheet. To analyse it on a computer:
+
+```
+node tools/analyze.js home-sonar-….wav --png motion.png
+```
+
+It prints the mic level and clipping, how much chirp-band energy arrives, the direct-path SNR and lock, the strongest static echoes, motion level by range zone, and target and breathing second by second. With `--png` it also writes a range–time motion image.
+
+## No-signal guard
+
+If the direct speaker→mic path is below 15 dB SNR (speaker covered, volume too low, or iOS processing removing the chirp), the app reports **No sonar signal** and shows no targets and no breathing. Without that guard, room noise produced phantom "people".
+
 ## Development
 
 ```
