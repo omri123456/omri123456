@@ -107,6 +107,9 @@ function applySnapshot(s: AppState, snap: Snapshot): AppState {
   };
 }
 
+/** Where the app opens once a profile exists. The welcome screen is gone by then, so it cannot navigate itself. */
+export const firstScreen: { path: '/' | '/capture' } = { path: '/' };
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(EMPTY);
   const [ready, setReady] = useState(false);

@@ -3,13 +3,14 @@ import { useState, type ReactNode } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cloud } from '../cloud/client';
+import { CLAUDE_PAGE } from '../features/recognize/claudePage';
 import { loadTzameretRows } from '../data/catalog';
 import { buildDemoWeek } from '../demo/demoWeek';
 import { PHOTO_CREDITS } from '../demo/photos';
 import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../domain/bolus/featureFlags';
 import { summarize } from '../domain/carbMath';
 import { HERO_PLATE } from '../features/landing/plate';
-import { useStore } from '../store/store';
+import { firstScreen, useStore } from '../store/store';
 import { ltr } from '../ui/bidi';
 import { Button } from '../ui/Button';
 import { Plate, PlateLegend } from '../ui/Plate';
@@ -72,12 +73,21 @@ export default function Welcome() {
       setLoading(false);
     }
   };
-  const start = () => router.push('/start');
+  const start = () => {
+    firstScreen.path = '/';
+    router.push('/start');
+  };
+  // Straight to the camera, on sample data: no form stands between a visitor and a photo of their own food.
+  const tryPhoto = () => {
+    firstScreen.path = '/capture';
+    return demo();
+  };
 
   const actions = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 28, rowGap: space.sm }}>
-      <Button label="התחלה" onPress={start} />
-      <LinkText label={loading ? 'טוען' : 'לראות הדגמה'} onPress={demo} />
+      {CLAUDE_PAGE ? <Button label={loading ? 'טוען' : 'לנסות עם תמונה'} onPress={tryPhoto} /> : null}
+      {CLAUDE_PAGE ? <LinkText label="התחלה" onPress={start} /> : <Button label="התחלה" onPress={start} />}
+      <LinkText label={loading ? 'טוען' : 'לראות הדגמה'} onPress={() => { firstScreen.path = '/'; void demo(); }} />
     </View>
   );
 

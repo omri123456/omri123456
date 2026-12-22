@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { loadWebFonts } from '../ui/fonts';
 import { I18nManager, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StoreProvider, useStore } from '../store/store';
+import { firstScreen, StoreProvider, useStore } from '../store/store';
 import { useColors } from '../ui/theme';
 
 if (Platform.OS !== 'web' && !I18nManager.isRTL) {
@@ -28,7 +28,7 @@ function Gate() {
         <Stack.Screen name="meal/[id]" />
         <Stack.Screen name="settings" />
       </Stack.Protected>
-      <Stack.Protected guard={!onboarded} redirectTo="/">
+      <Stack.Protected guard={!onboarded} redirectTo={firstScreen.path}>
         <Stack.Screen name="welcome" />
         <Stack.Screen name="start" />
       </Stack.Protected>

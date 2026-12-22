@@ -8,6 +8,7 @@ import { observations } from '../../domain/patterns';
 import { formatGlucose } from '../../domain/units';
 import { ClinicCard } from '../../features/clinic/ClinicCard';
 import { downloadText, printHtml } from '../../features/clinic/exportFile';
+import { CLAUDE_PAGE } from '../../features/recognize/claudePage';
 import { DemoBanner } from '../../features/demo/DemoBanner';
 import { useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
@@ -48,13 +49,13 @@ export default function Log() {
   const visit = state.clinicVisit;
   const reportMeals = visit ? mealsInWindow(state.meals, visit.visitDate) : [];
 
-  const exportReport = (kind: 'pdf' | 'csv') => {
+  const exportReport = async (kind: 'pdf' | 'csv') => {
     if (!visit) return;
     const w = clinicWindow(visit.visitDate);
     const name = `יומן-ביקורת-${visit.visitDate}`;
     const ok =
       kind === 'csv'
-        ? downloadText(`${name}.csv`, toCsv(reportMeals, unit), 'text/csv;charset=utf-8')
+        ? await downloadText(`${name}.csv`, toCsv(reportMeals, unit), 'text/csv;charset=utf-8')
         : printHtml(
             toPrintableHtml(reportMeals, unit, {
               patientName: state.profile?.displayName ?? '',
@@ -64,7 +65,7 @@ export default function Log() {
             }),
           );
     if (ok) setClinicVisit({ ...visit, exportedAt: new Date().toISOString() });
-    setExportMsg(ok ? (kind === 'pdf' ? 'בחלון ההדפסה בוחרים "שמירה כ-PDF".' : 'הקובץ ירד למכשיר.') : 'הייצוא יגיע בגרסת הטלפון.');
+    setExportMsg(ok ? (kind === 'pdf' ? 'בחלון ההדפסה בוחרים "שמירה כ-PDF".' : 'הקובץ ירד למכשיר.') : CLAUDE_PAGE ? 'הקובץ לא נשמר.' : 'הייצוא יגיע בגרסת הטלפון.');
   };
 
   const obs = observations(state.meals, (v) => `${formatGlucose(v, unit)} ${unit}`);
@@ -120,7 +121,8 @@ export default function Log() {
                   {reportMeals.length} ארוחות בשבוע המעקב, שורה לכל ארוחה: שעה, מזון, פחמימות, אינסולין לאוכל ולתיקון, סוכר לפני ואחרי, הערות.
                 </Text>
                 <Row style={{ flexWrap: 'wrap' }}>
-                  <Button icon="export" label="PDF לרופאה" onPress={() => exportReport('pdf')} disabled={reportMeals.length === 0} />
+                  {/* A page on claude.ai cannot open the print dialog. */}
+                  {CLAUDE_PAGE ? null : <Button icon="export" label="PDF לרופאה" onPress={() => exportReport('pdf')} disabled={reportMeals.length === 0} />}
                   <Button kind="secondary" icon="export" label="CSV" onPress={() => exportReport('csv')} disabled={reportMeals.length === 0} />
                 </Row>
                 {exportMsg ? <Text variant="footnote" tone="secondary">{exportMsg}</Text> : null}

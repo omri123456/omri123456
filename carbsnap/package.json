@@ -41,7 +41,8 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "build:web": "expo export --platform web"
+    "build:web": "expo export --platform web",
+    "build:claude": "EXPO_PUBLIC_CLAUDE_PAGE=1 expo export --platform web && node scripts/claude_page.mjs"
   },
   "private": true,
   "jest": {

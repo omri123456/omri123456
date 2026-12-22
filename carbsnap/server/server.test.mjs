@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createApp } from './index.mjs';
-import { candidatesFor, cleanItems, recognize } from './recognize.mjs';
+import { candidatesFor, cleanItems } from '../src/domain/recognition.ts';
+import { findFoods, recognize } from './recognize.mjs';
 
 const IMG = 'data:image/jpeg;base64,AAAA';
 /** Answers with fixed replies, in order, and records the requests. */
@@ -13,7 +14,7 @@ const ok = (parsed_output) => ({ stop_reason: 'end_turn', parsed_output });
 const rice = { name_he: 'אורז לבן', name_en: 'white rice', search_he: ['אורז לבן מבושל'], grams: 150, grams_low: 145, grams_high: 200, confidence: 0.8 };
 
 test('takes the food from the offered candidates', async () => {
-  const id = candidatesFor(cleanItems([rice])[0]).find((f) => f.nameHe.includes('מבושל')).id;
+  const id = candidatesFor(cleanItems([rice])[0], findFoods).find((f) => f.nameHe.includes('מבושל')).id;
   const c = stub(ok({ title_he: 'אורז', items: [rice], question_he: '' }), ok({ picks: [{ item: 0, food_id: id }] }));
   const r = await recognize(c, 'test-model', IMG);
   assert.equal(r.items[0].foodId, id);

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { openMeal } from '../../domain/dose';
 import { DemoBanner } from '../../features/demo/DemoBanner';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { pickMealPhoto } from '../../features/meal/photo';
+import { CLAUDE_PAGE } from '../../features/recognize/claudePage';
 import { recognitionAvailable, recognizeErrorText, recognizeMeal, type Recognized } from '../../features/recognize/recognize';
 import { newId, useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
@@ -29,7 +30,11 @@ export default function Capture() {
     recognitionAvailable().then(setAvailable);
   }, []);
 
+  const running = useRef<AbortController | null>(null);
+
   const reset = () => {
+    running.current?.abort();
+    running.current = null;
     setStage('shoot');
     setPhoto(undefined);
     setRecognized(undefined);
@@ -42,13 +47,21 @@ export default function Capture() {
     const picked = await pickMealPhoto(Platform.OS === 'web' ? 'library' : source);
     if (!picked) return;
     setPhoto(picked.keep);
-    if (!available) return setStage('review');
+    if (available === false) return setStage('review');
+    const run = new AbortController();
+    running.current = run;
     setStage('looking');
+    // The check for recognition can still be running when the photo arrives.
+    const on = available ?? (await recognitionAvailable());
+    if (run.signal.aborted) return;
+    if (!on) return setStage('review');
     try {
-      const r = await recognizeMeal(picked.send);
+      const r = await recognizeMeal(picked.send, run.signal);
+      if (run.signal.aborted) return;
       setRecognized(r);
       if (!r.items.length && !r.unmatched.length) setProblem('לא זוהה אוכל בתמונה. אפשר להוסיף מהמאגר או לצלם שוב.');
     } catch (e) {
+      if (run.signal.aborted) return;
       setProblem(`${recognizeErrorText(e instanceof Error ? e.message : '')} אפשר להוסיף את האוכל מהמאגר.`);
     }
     setStage('review');
@@ -56,11 +69,11 @@ export default function Capture() {
 
   if (stage === 'looking') {
     return (
-      <Screen title="מזהים את האוכל">
+      <Screen title="מזהים את האוכל" trailing={<Button kind="plain" label="ביטול" onPress={reset} />}>
         {photo ? <Photo uri={photo} style={{ width: '100%', aspectRatio: 1, borderRadius: radius.xl }} label="התמונה שצולמה" /> : null}
         <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <ActivityIndicator color={c.action} />
-          <Text style={{ flex: 1 }}>בודקים מה בצלחת וכמה, ומחפשים את הפחמימות במאגר של משרד הבריאות.</Text>
+          <Text style={{ flex: 1 }}>בודקים מה בצלחת וכמה, ומחפשים את הפחמימות במאגר של משרד הבריאות. זה יכול לקחת עד שתי דקות.</Text>
         </View>
       </Screen>
     );
@@ -113,7 +126,7 @@ export default function Capture() {
           </Pressable>
         </View>
       </View>
-      {available ? <Text variant="footnote" tone="secondary">התמונה נשלחת לשירות הזיהוי של Anthropic בלי שם ובלי נתוני סוכר. מצלמים רק את האוכל.</Text> : null}
+      {available ? <Text variant="footnote" tone="secondary">{CLAUDE_PAGE ? 'התמונה נשלחת ל-Claude דרך חשבון Claude שלך. השם ונתוני הסוכר לא נשלחים.' : 'התמונה נשלחת לשירות הזיהוי של Anthropic בלי שם ובלי נתוני סוכר.'} מצלמים רק את האוכל.</Text> : null}
       {audience !== 'child' && state.savedMeals.length > 0 ? (
         <View style={{ gap: space.sm }}>
           <Text variant="headline">הארוחות הקבועות שלי</Text>

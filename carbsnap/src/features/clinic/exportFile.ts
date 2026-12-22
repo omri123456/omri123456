@@ -1,9 +1,11 @@
 import { Platform } from 'react-native';
+import { CLAUDE_PAGE, saveFromPage } from '../recognize/claudePage';
 
 /** Web: downloads a text file. Native export (share sheet) comes with the phone build. */
-export function downloadText(filename: string, content: string, mime: string): boolean {
+export async function downloadText(filename: string, content: string, mime: string): Promise<boolean> {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
   const blob = new Blob([content], { type: mime });
+  if (CLAUDE_PAGE) return saveFromPage(filename, blob);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
