@@ -1,0 +1,12 @@
+{
+  "name": "carbsnap-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0"
+  }
+}

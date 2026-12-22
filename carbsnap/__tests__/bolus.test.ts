@@ -1,7 +1,4 @@
-import fs from 'fs';
-import path from 'path';
 import { calculateBolus, type BolusInput } from '../src/domain/bolus/bolusCalculator';
-import { BOLUS_CALCULATOR_ENABLED } from '../src/domain/bolus/featureFlags';
 
 const input: BolusInput = { carbs: 60, icr: 10, bg: 160, targetBg: 110, isf: 50, iob: 0.5, maxBolus: 15 };
 
@@ -28,23 +25,5 @@ describe('calculateBolus', () => {
     [{ icr: 0 }], [{ isf: 0 }], [{ maxBolus: 0 }], [{ carbs: -1 }], [{ iob: NaN }], [{ bg: 0 }], [{ targetBg: 0 }],
   ])('rejects invalid input %o', (bad) => {
     expect(calculateBolus({ ...input, ...bad }).status).toBe('invalid_input');
-  });
-});
-
-describe('bolus feature flag', () => {
-  it('is off', () => expect(BOLUS_CALCULATOR_ENABLED).toBe(false));
-  it('is not imported by any screen or component', () => {
-    const roots = ['src/app', 'src/features', 'src/ui', 'src/store'].map((d) => path.join(__dirname, '..', d));
-    const offenders: string[] = [];
-    const walk = (dir: string) => {
-      if (!fs.existsSync(dir)) return;
-      for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, f.name);
-        if (f.isDirectory()) walk(p);
-        else if (/\.(t|j)sx?$/.test(f.name) && /bolus/i.test(fs.readFileSync(p, 'utf8'))) offenders.push(p);
-      }
-    };
-    roots.forEach(walk);
-    expect(offenders).toEqual([]);
   });
 });

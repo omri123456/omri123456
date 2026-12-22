@@ -1,44 +1,47 @@
 import { View } from 'react-native';
 import { DemoBanner } from '../../features/demo/DemoBanner';
-import { useStore } from '../../store/store';
-import { Icon } from '../../ui/Icon';
-import { Screen, Section } from '../../ui/Layout';
-import { MealResponseCard } from '../../ui/MealResponseCard';
+import { useAudience, useStore } from '../../store/store';
+import { Icon, type IconName } from '../../ui/Icon';
+import { Divider, Screen, Section } from '../../ui/Layout';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { space } from '../../ui/tokens';
 
+const STEPS: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'camera', title: 'הילד מצלם', text: 'רואים מה בצלחת וכמה פחמימות, עם טווח.' },
+  { icon: 'check', title: 'ההורה מאשר', text: 'החישוב לפי היחס שהגדרתם מופיע רק אצל ההורה. אפשר לאשר או לשנות.' },
+  { icon: 'syringe', title: 'הילד מסמן שהוזרק', text: 'הכמות שאושרה מופיעה בגדול, והרישום נכנס ליומן עם השעה.' },
+];
+
 export default function Family() {
   const c = useColors();
   const { state } = useStore();
-  const latest = state.meals[0];
+  const audience = useAudience();
   return (
     <Screen title="משפחה">
       <DemoBanner />
       <Section>
-        <View style={{ gap: space.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Icon name="family" color={c.actionText} />
-            <Text variant="headline">חיבור הורה וילד · בקרוב</Text>
+        {STEPS.map((s, i) => (
+          <View key={s.title}>
+            {i > 0 ? <Divider /> : null}
+            <View style={{ flexDirection: 'row', gap: space.md }}>
+              <Icon name={s.icon} color={c.actionText} size={26} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="headline">{s.title}</Text>
+                <Text tone="secondary">{s.text}</Text>
+              </View>
+            </View>
           </View>
-          <Text tone="secondary">
-            ההורה יקבל התראה על כל ארוחה, עם התמונה ומספר הפחמימות, ויוכל לתקן רשומה מרחוק. בני נוער יבחרו מה משותף. כל ילד גלוי רק לעצמו ולהורים שלו.
-          </Text>
-        </View>
+        ))}
       </Section>
-      {latest ? (
-        <View style={{ gap: space.sm }}>
-          <Text variant="headline">כך ההורה יראה ארוחה</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.action }} />
-            <Text variant="footnote" tone="secondary">התראה: {state.profile?.displayName || 'הילד/ה'} רשם/ה ארוחה</Text>
-          </View>
-          <MealResponseCard meal={latest} unit={state.settings!.glucoseUnit} readings={state.readings} />
-        </View>
-      ) : null}
-      <Section heading="בהמשך">
-        <Text tone="secondary">מצב מטפל: גישה מוגבלת בזמן לסייעת, מורה או סבתא, עם הוראות קצרות שההורה כותב.</Text>
-      </Section>
+      <View style={{ gap: space.sm, paddingHorizontal: space.lg }}>
+        <Text variant="headline">שני טלפונים: עוד לא</Text>
+        <Text tone="secondary">
+          {audience === 'adult'
+            ? 'קישור בין הורה לילד יגיע עם חשבונות ושרת.'
+            : `כרגע ההורה ו${state.profile?.displayName?.trim() || 'הילד/ה'} משתמשים באותו מכשיר ומחליפים מסך בלשונית היום. אין נעילה בין המסכים, ואין התראות לטלפון אחר.`}
+        </Text>
+      </View>
     </Screen>
   );
 }

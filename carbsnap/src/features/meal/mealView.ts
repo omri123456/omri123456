@@ -2,9 +2,13 @@ import { responseStats, windowAround, type CurvePoint, type ResponseStats } from
 import { mealSlot, SLOT_LABELS_HE } from '../../domain/patterns';
 import type { GlucoseReading, Meal } from '../../domain/types';
 
-/** "שניצל חזה עוף מטוגן בשמן זית" → "שניצל חזה עוף מטוגן" — the part before the first comma, at most 4 words. */
+const DANGLING = new Set(['עם', 'בלי', 'ללא', 'של', 'או', 'ברוטב', 'בשמן', 'לא']);
+
+/** The part before the first comma, at most 4 words, without a connecting word left at the end. */
 export function shortName(name: string): string {
-  return name.split(',')[0].split(' ').slice(0, 4).join(' ');
+  const words = name.split(',')[0].split(' ').slice(0, 4);
+  while (words.length > 1 && DANGLING.has(words[words.length - 1])) words.pop();
+  return words.join(' ');
 }
 
 export function mealTitle(meal: Meal): string {

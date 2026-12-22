@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { openMeal } from '../../domain/dose';
 import { DemoBanner } from '../../features/demo/DemoBanner';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { pickMealPhoto } from '../../features/meal/photo';
-import { useStore } from '../../store/store';
+import { recognitionAvailable, recognizeErrorText, recognizeMeal, type Recognized } from '../../features/recognize/recognize';
+import { useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { Row, Screen } from '../../ui/Layout';
+import { Photo } from '../../ui/Photo';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
@@ -17,37 +20,72 @@ import { radius, space } from '../../ui/tokens';
 export default function Capture() {
   const c = useColors();
   const { state } = useStore();
-  const [stage, setStage] = useState<'shoot' | 'review'>('shoot');
+  const [stage, setStage] = useState<'shoot' | 'looking' | 'review'>('shoot');
+  const audience = useAudience();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [recognized, setRecognized] = useState<Recognized | undefined>();
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    recognitionAvailable().then(setAvailable);
+  }, []);
+
+  const reset = () => {
+    setStage('shoot');
+    setPhoto(undefined);
+    setRecognized(undefined);
+    setProblem(null);
+  };
   const [photo, setPhoto] = useState<string | undefined>();
   const [key, setKey] = useState(0);
 
   const shoot = async (source: 'camera' | 'library') => {
-    const uri = await pickMealPhoto(Platform.OS === 'web' ? 'library' : source);
-    if (uri) {
-      setPhoto(uri);
-      setStage('review');
+    const picked = await pickMealPhoto(Platform.OS === 'web' ? 'library' : source);
+    if (!picked) return;
+    setPhoto(picked.keep);
+    if (!available) return setStage('review');
+    setStage('looking');
+    try {
+      const r = await recognizeMeal(picked.send);
+      setRecognized(r);
+      if (!r.items.length && !r.unmatched.length) setProblem('לא זוהה אוכל בתמונה. אפשר להוסיף מהמאגר או לצלם שוב.');
+    } catch (e) {
+      setProblem(`${recognizeErrorText(e instanceof Error ? e.message : '')} אפשר להוסיף את האוכל מהמאגר.`);
     }
+    setStage('review');
   };
+
+  if (stage === 'looking') {
+    return (
+      <Screen title="מזהים את האוכל">
+        {photo ? <Photo uri={photo} style={{ width: '100%', aspectRatio: 1, borderRadius: radius.xl }} label="התמונה שצולמה" /> : null}
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <ActivityIndicator color={c.action} />
+          <Text style={{ flex: 1 }}>בודקים מה בצלחת וכמה, ומחפשים את הפחמימות במאגר של משרד הבריאות.</Text>
+        </View>
+      </Screen>
+    );
+  }
 
   if (stage === 'review') {
     return (
-      <Screen title="ארוחה חדשה" trailing={<Button kind="plain" label="ביטול" onPress={() => { setStage('shoot'); setPhoto(undefined); }} />}>
-        {photo ? (
+      <Screen title="ארוחה חדשה" trailing={<Button kind="plain" label="ביטול" onPress={reset} />}>
+        {photo && (problem || !available || recognized) ? (
           <View style={[styles.note, { backgroundColor: c.surface }]}>
             <Icon name="search" size={18} color={c.textSecondary} />
             <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
-              זיהוי הרכיבים מהתמונה עוד לא מחובר. מוסיפים אותם מהמאגר, והתמונה נשמרת ביומן.
+              {problem ?? (recognized ? 'זו הערכה מהתמונה. בודקים את המאכלים והכמויות לפני השמירה.' : 'זיהוי מהתמונה לא מחובר כאן. מוסיפים את האוכל מהמאגר, והתמונה נשמרת ביומן.')}
             </Text>
           </View>
         ) : null}
         <MealEditor
           key={key}
           initialPhoto={photo}
+          recognized={recognized}
           onSaved={(m) => {
             setKey((k) => k + 1);
-            setStage('shoot');
-            setPhoto(undefined);
-            router.push(`/meal/${m.id}`);
+            reset();
+            if (openMeal([m], new Date())) router.replace('/');
+            else router.push(`/meal/${m.id}`);
           }}
         />
       </Screen>
@@ -76,7 +114,8 @@ export default function Capture() {
           </Pressable>
         </View>
       </View>
-      {state.savedMeals.length > 0 ? (
+      {available ? <Text variant="footnote" tone="secondary">התמונה נשלחת לשירות הזיהוי של Anthropic בלי שם ובלי נתוני סוכר. מצלמים רק את האוכל.</Text> : null}
+      {audience !== 'child' && state.savedMeals.length > 0 ? (
         <View style={{ gap: space.sm }}>
           <Text variant="headline">הארוחות הקבועות שלי</Text>
           <Row style={{ flexWrap: 'wrap' }}>

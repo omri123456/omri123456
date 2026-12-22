@@ -9,9 +9,10 @@ export const RANGES = {
   isf: { min: 10, max: 200 },
   targetBg: { min: 80, max: 180 },
   insulinDurationHours: { min: 2, max: 8 },
+  maxDose: { min: 0.5, max: 30 },
 } as const;
 
-export type SettingsErrors = Partial<Record<'icrSchedule' | 'isf' | 'targetBg' | 'insulinDurationHours', string>>;
+export type SettingsErrors = Partial<Record<'icrSchedule' | 'isf' | 'targetBg' | 'insulinDurationHours' | 'maxDose', string>>;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -44,6 +45,7 @@ export function validateSettings(s: PatientSettings): SettingsErrors {
   if (!inRange(s.targetBg, RANGES.targetBg)) errors.targetBg = `ערך יעד צריך להיות בין ${RANGES.targetBg.min} ל-${RANGES.targetBg.max} mg/dL`;
   if (!inRange(s.insulinDurationHours, RANGES.insulinDurationHours))
     errors.insulinDurationHours = `משך פעולה צריך להיות בין ${RANGES.insulinDurationHours.min} ל-${RANGES.insulinDurationHours.max} שעות`;
+  if (s.maxDose != null && !inRange(s.maxDose, RANGES.maxDose)) errors.maxDose = `מינון מרבי צריך להיות בין ${RANGES.maxDose.min} ל-${RANGES.maxDose.max} יחידות`;
   return errors;
 }
 

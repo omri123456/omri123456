@@ -20,6 +20,8 @@ interface Draft {
   isf: string;
   targetBg: string;
   duration: string;
+  step: string;
+  maxDose: string;
   unit: GlucoseUnit;
 }
 
@@ -31,12 +33,12 @@ function toDraft(s: PatientSettings | null): Draft {
     return {
       deliveryMethod: 'pump', pumpModel: '', cgmModel: '', insulinType: '',
       icr: [{ start: '06:00', icr: '' }, { start: '11:00', icr: '' }, { start: '17:00', icr: '' }],
-      isf: '', targetBg: '', duration: '', unit: 'mg/dL',
+      isf: '', targetBg: '', duration: '', step: '0.5', maxDose: '', unit: 'mg/dL',
     };
   return {
     deliveryMethod: s.deliveryMethod, pumpModel: s.pumpModel, cgmModel: s.cgmModel, insulinType: s.insulinType,
     icr: s.icrSchedule.map((e) => ({ start: e.start, icr: String(e.icr) })),
-    isf: show(s.isf, s.glucoseUnit), targetBg: show(s.targetBg, s.glucoseUnit), duration: String(s.insulinDurationHours), unit: s.glucoseUnit,
+    isf: show(s.isf, s.glucoseUnit), targetBg: show(s.targetBg, s.glucoseUnit), duration: String(s.insulinDurationHours), step: String(s.doseStep ?? (s.deliveryMethod === 'pump' ? 0.1 : 0.5)), maxDose: s.maxDose?.toString() ?? '', unit: s.glucoseUnit,
   };
 }
 
@@ -45,6 +47,7 @@ function fromDraft(d: Draft): PatientSettings {
     deliveryMethod: d.deliveryMethod, pumpModel: d.pumpModel.trim(), cgmModel: d.cgmModel.trim(), insulinType: d.insulinType.trim(),
     icrSchedule: d.icr.filter((e) => e.start || e.icr).map((e) => ({ start: e.start, icr: num(e.icr) })),
     isf: toMgdl(num(d.isf), d.unit), targetBg: toMgdl(num(d.targetBg), d.unit), insulinDurationHours: num(d.duration), glucoseUnit: d.unit,
+    doseStep: num(d.step), maxDose: d.maxDose.trim() === '' ? undefined : num(d.maxDose),
   };
 }
 
@@ -117,6 +120,16 @@ export function SettingsForm({ initial, submitLabel, onSubmit }: { initial: Pati
             suffix={`${u} ליחידה`} error={errors.isf} hint={`בכמה יחידה אחת מורידה את הסוכר. טווח סביר: ${isfRange}`} />
           <Field label="ערך יעד" value={d.targetBg} onChangeText={(v) => set('targetBg', v)} keyboardType="decimal-pad" suffix={u} error={errors.targetBg} />
           <Field label="משך פעולת האינסולין" value={d.duration} onChangeText={(v) => set('duration', v)} keyboardType="decimal-pad" suffix="שעות" error={errors.insulinDurationHours} />
+        </View>
+      </Section>
+
+      <Section heading="גבולות למינון" footer="בלי מינון מרבי לא יוצג חישוב. חישוב שעובר אותו נחסם, ולא נחתך.">
+        <View style={{ gap: space.md }}>
+          <Field label="מינון מרבי להזרקה אחת" value={d.maxDose} onChangeText={(v) => set('maxDose', v)} keyboardType="decimal-pad" suffix="יח׳" error={errors.maxDose} />
+          <Text variant="subhead" tone="secondary">הקפיצה הקטנה ביותר</Text>
+          <Row style={{ flexWrap: 'wrap' }}>
+            {['0.1', '0.5', '1'].map((v) => <Chip key={v} label={`${v} יח׳`} selected={d.step === v} onPress={() => set('step', v)} />)}
+          </Row>
         </View>
       </Section>
 

@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { SettingsForm } from '../features/profile/SettingsForm';
 import { useStore } from '../store/store';
 import { Button } from '../ui/Button';
+import { Chip } from '../ui/Field';
 import { Icon } from '../ui/Icon';
 import { Divider, Row, Screen, Section } from '../ui/Layout';
 import { Text } from '../ui/Text';
@@ -19,14 +20,19 @@ function back() {
 
 export default function Settings() {
   const c = useColors();
-  const { state, updateSettings, removeFood, removeSavedMeal, resetAll } = useStore();
+  const { state, updateProfile, updateSettings, removeFood, removeSavedMeal, resetAll } = useStore();
   const [saved, setSaved] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
   return (
-    <Screen title="הגדרות" trailing={<Button kind="plain" icon="chevron" label="חזרה" onPress={back} />}>
+    <Screen title="הגדרות" trailing={<Button kind="plain" icon="back" label="חזרה" onPress={back} />}>
       <SettingsForm initial={state.settings} submitLabel="שמירת ההגדרות" onSubmit={(s) => { updateSettings(s); setSaved(true); }} />
       {saved ? <Text tone="inRange" accessibilityLiveRegion="polite">ההגדרות נשמרו.</Text> : null}
+
+      <Section heading="סוכר על המסך" footer="אפשר להשתמש באפליקציה בלי סוכר בכלל. התראה על סוכר נמוך מופיעה גם כשהגרפים מוסתרים.">
+        <Row><Chip label="להציג סוכר וגרפים" selected={state.profile?.showGlucose !== false}
+          onPress={() => state.profile && updateProfile({ ...state.profile, showGlucose: state.profile.showGlucose === false })} /></Row>
+      </Section>
 
       <Section heading="המאכלים שלי" footer="ערכי פחמימות ל-100 גרם, כפי שהוזנו.">
         {state.foods.length === 0 ? (

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClinicVisit, Food, GlucoseReading, Meal, PatientSettings, Profile, SavedMeal } from '../domain/types';
+import { newId } from '../domain/id';
 import type { DemoWeek } from '../demo/demoWeek';
 
 /**
@@ -17,14 +18,14 @@ export interface AppState {
   readings: GlucoseReading[];
   /** True while the sample week is loaded; the UI labels everything as sample data. */
   isDemo: boolean;
+  /** Which side of the family screen is open. Until phones are linked, both sides share this device. */
+  view: 'parent' | 'child' | null;
 }
 
-const EMPTY: AppState = { profile: null, settings: null, foods: [], meals: [], savedMeals: [], clinicVisit: null, readings: [], isDemo: false };
+const EMPTY: AppState = { profile: null, settings: null, foods: [], meals: [], savedMeals: [], clinicVisit: null, readings: [], isDemo: false, view: null };
 const KEY = 'carbsnap:v1';
 
-export function newId(): string {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-}
+export { newId };
 
 interface Store {
   ready: boolean;
@@ -39,6 +40,7 @@ interface Store {
   addSavedMeal: (m: Omit<SavedMeal, 'id'>) => void;
   removeSavedMeal: (id: string) => void;
   setClinicVisit: (v: ClinicVisit | null) => void;
+  setView: (view: 'parent' | 'child') => void;
   loadDemo: (week: DemoWeek) => void;
   resetAll: () => void;
 }
@@ -87,6 +89,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addSavedMeal: (m) => update((s) => ({ ...s, savedMeals: [...s.savedMeals, { ...m, id: newId() }] })),
       removeSavedMeal: (id) => update((s) => ({ ...s, savedMeals: s.savedMeals.filter((m) => m.id !== id) })),
       setClinicVisit: (clinicVisit) => update((s) => ({ ...s, clinicVisit })),
+      setView: (view) => update((s) => ({ ...s, view })),
       loadDemo: (w) =>
         update(() => ({ ...EMPTY, profile: w.profile, settings: w.settings, meals: w.meals, readings: w.readings, clinicVisit: w.clinicVisit, isDemo: true })),
       resetAll: () => update(() => EMPTY),
@@ -101,4 +104,12 @@ export function useStore(): Store {
   const s = useContext(Ctx);
   if (!s) throw new Error('useStore outside StoreProvider');
   return s;
+}
+
+/** Families have a parent side and a child side. An adult patient has one screen with both. */
+export function useAudience(): 'parent' | 'child' | 'adult' {
+  const { state } = useStore();
+  const role = state.profile?.role;
+  if (role === 'adult' || !role) return 'adult';
+  return state.view ?? (role === 'parent' ? 'parent' : 'child');
 }

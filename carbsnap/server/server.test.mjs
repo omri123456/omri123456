@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { createApp } from './index.mjs';
+import { candidatesFor, cleanItems, recognize } from './recognize.mjs';
+
+const IMG = 'data:image/jpeg;base64,AAAA';
+/** Answers with fixed replies, in order, and records the requests. */
+const stub = (...replies) => {
+  const calls = [];
+  return { calls, beta: { messages: { parse: async (r) => (calls.push(r), replies.shift()) } } };
+};
+const ok = (parsed_output) => ({ stop_reason: 'end_turn', parsed_output });
+const rice = { name_he: 'אורז לבן', name_en: 'white rice', search_he: ['אורז לבן מבושל'], grams: 150, grams_low: 145, grams_high: 200, confidence: 0.8 };
+
+test('takes the food from the offered candidates', async () => {
+  const id = candidatesFor(cleanItems([rice])[0]).find((f) => f.nameHe.includes('מבושל')).id;
+  const c = stub(ok({ title_he: 'אורז', items: [rice], question_he: '' }), ok({ picks: [{ item: 0, food_id: id }] }));
+  const r = await recognize(c, 'test-model', IMG);
+  assert.equal(r.items[0].foodId, id);
+  assert.equal(r.items[0].gramsLow, 120);
+  assert.equal(r.items[0].gramsHigh, 200);
+  assert.equal(c.calls.length, 2);
+  assert.equal(c.calls[0].model, 'test-model');
+});
+
+test('an invented or missing match stays unmatched', async () => {
+  for (const food_id of ['tz:999999999', 'none']) {
+    const r = await recognize(stub(ok({ title_he: '', items: [rice], question_he: '' }), ok({ picks: [{ item: 0, food_id }] })), 'test-model', IMG);
+    assert.equal(r.items[0].foodId, null);
+  }
+});
+
+test('no food means one request and no items', async () => {
+  const c = stub(ok({ title_he: '', items: [], question_he: '' }));
+  assert.deepEqual((await recognize(c, 'test-model', IMG)).items, []);
+  assert.equal(c.calls.length, 1);
+});
+
+test('refusals and schema failures are errors, not empty plates', async () => {
+  for (const stop_reason of ['refusal', 'schema_enforcement_failed', 'max_tokens'])
+    await assert.rejects(recognize(stub({ stop_reason, parsed_output: { items: [] } }), 'test-model', IMG), { code: 'no_answer' });
+});
+
+test('drops impossible weights', () => {
+  assert.equal(cleanItems([{ ...rice, grams: 0 }, { ...rice, grams: 9000 }, { ...rice, grams: NaN }, null]).length, 0);
+  assert.equal(cleanItems([{ ...rice, confidence: undefined }])[0].confidence, 0);
+});
+
+let server, base;
+before(async () => {
+  server = createApp(null);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+test('endpoint guards', async () => {
+  assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { recognition: false });
+  const post = (headers) => fetch(`${base}/api/recognize`, { method: 'POST', headers, body: '{}' });
+  assert.equal((await post({ 'content-type': 'text/plain' })).status, 403);
+  assert.equal((await post({ 'content-type': 'application/json', origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post({ 'content-type': 'application/json' })).status, 503);
+});

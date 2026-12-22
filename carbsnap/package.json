@@ -46,6 +46,7 @@
   "jest": {
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
+      "/server/",
       "/node_modules/",
       "/dist/"
     ]

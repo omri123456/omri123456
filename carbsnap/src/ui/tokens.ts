@@ -22,6 +22,11 @@ export const palette = {
     actionText: '#0066CC',
     onAction: '#FFFFFF',
     rangeBand: 'rgba(52,167,127,0.10)',
+    // Wheat: carbs, always. Steps separate the foods on one plate, richest first.
+    carb1: '#C2870C',
+    carb2: '#DDA83A',
+    carb3: '#EBC678',
+    carb4: '#F4DFB0',
   },
   dark: {
     bg: '#000000',
@@ -41,6 +46,10 @@ export const palette = {
     actionText: '#409CFF',
     onAction: '#FFFFFF',
     rangeBand: 'rgba(52,167,127,0.16)',
+    carb1: '#EDB748',
+    carb2: '#C08F30',
+    carb3: '#8F6B26',
+    carb4: '#5F491E',
   },
 } as const;
 

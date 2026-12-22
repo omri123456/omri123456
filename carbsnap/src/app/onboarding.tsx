@@ -47,7 +47,7 @@ export default function Onboarding() {
 
   return (
     <Screen overline="CarbSnap" title="ברוכים הבאים">
-      <Text variant="title2">מצלמים את הצלחת, ומקבלים מספר פחמימות ברור ושקוף.</Text>
+      <Text variant="title2">מצלמים את הצלחת, רואים כמה פחמימות יש בה, ומאשרים כמה להזריק.</Text>
       <Text tone="secondary">
         ערכי הפחמימות מגיעים ממאגר התזונה הלאומי של משרד הבריאות (צמרת), עם טווח במקום מספר אחד. היומן לפני הביקורת מתמלא תוך כדי. בגרסה הזו הנתונים נשמרים רק במכשיר הזה.
       </Text>
@@ -55,7 +55,7 @@ export default function Onboarding() {
       <Section>
         <View style={{ gap: space.sm }}>
           <Text variant="headline">רוצים לראות איך זה נראה?</Text>
-          <Text tone="secondary">שבוע לדוגמה: ארוחות ממאכלים אמיתיים מהמאגר, יומן ביקורת בעיצומו ועקומות סוכר מדומות. אפשר למחוק בכל רגע.</Text>
+          <Text tone="secondary">שבוע לדוגמה: ילד לדוגמה עם ארוחה שמחכה לאישור. המאכלים אמיתיים מהמאגר, הסוכר והאינסולין מדומים. אפשר למחוק בכל רגע.</Text>
           <Button kind="secondary" label={loadingDemo ? 'טוען…' : 'לנסות עם שבוע לדוגמה'} disabled={loadingDemo}
             onPress={async () => {
               setLoadingDemo(true);
@@ -83,7 +83,7 @@ export default function Onboarding() {
       <Section heading="חשוב לדעת">
         <View style={{ gap: space.md }}>
           <Text>
-            האפליקציה אינה מכשיר רפואי ואינה ממליצה על מינון אינסולין. הערכת הפחמימות היא הערכה עם טווח, וההחלטה כמה להזריק נשארת אצלכם ואצל הצוות המטפל.
+            האפליקציה אינה מכשיר רפואי. הפחמימות הן הערכה עם טווח. חישוב האינסולין משתמש רק בערכים שתזינו, ומבוגר בודק ומאשר כל כמות לפני שהיא מוצגת לילד.
           </Text>
           <Chip label="הבנתי. אאשר את ההגדרות מול הצוות המטפל" selected={accepted} onPress={() => setAccepted(!accepted)} />
           {minor ? (

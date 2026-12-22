@@ -20,12 +20,27 @@ export interface PatientSettings {
   targetBg: number; // mg/dL
   insulinDurationHours: number;
   glucoseUnit: GlucoseUnit;
+  /** Smallest dose the pen or pump can deliver, in units. */
+  doseStep?: number;
+  /** Largest single dose the parent allows. Without it no calculation is shown. */
+  maxDose?: number;
+}
+
+/** A dose an adult approved for one meal. Valid only while the meal's carbs stay the same. */
+export interface ApprovedDose {
+  units: number;
+  approvedAt: string; // ISO
+  carbs: number; // total carbs of the meal when it was approved
+  /** What the calculation showed, null when the adult typed a dose without one. */
+  calculated: number | null;
 }
 
 export interface Profile {
   role: Role;
   displayName: string;
   disclaimerAcceptedAt: string;
+  /** Glucose is optional; undefined means shown when there are readings. Low alerts always show. */
+  showGlucose?: boolean;
 }
 
 export type FoodSource = 'label' | 'user' | 'tzameret' | 'usda';
@@ -76,6 +91,8 @@ export interface Meal {
   bgBefore: number | null; // mg/dL
   bgAfter2h: number | null; // mg/dL
   bgAfterAt: string | null;
+  dose?: ApprovedDose | null;
+  insulinGivenAt?: string | null;
   tags: MealTag[];
   note: string;
 }

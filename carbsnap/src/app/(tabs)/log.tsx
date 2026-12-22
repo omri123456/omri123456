@@ -1,8 +1,9 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { toCsv, toPrintableHtml } from '../../domain/clinicExport';
 import { addDays, clinicWindow, mealsInWindow, parseLocalDate, toYmd } from '../../domain/clinicWeek';
+import { givenUnits } from '../../domain/dose';
 import { observations } from '../../domain/patterns';
 import { formatGlucose } from '../../domain/units';
 import { ClinicCard } from '../../features/clinic/ClinicCard';
@@ -11,19 +12,25 @@ import { DemoBanner } from '../../features/demo/DemoBanner';
 import { useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
-import { Divider, Row, Screen, Section } from '../../ui/Layout';
-import { MealRow } from '../../ui/MealResponseCard';
+import { Row, Screen, Section } from '../../ui/Layout';
+import { MealLine } from '../../features/meal/MealLine';
 import { Segmented } from '../../ui/Segmented';
 import { Text } from '../../ui/Text';
+import { useColors } from '../../ui/theme';
 import { space } from '../../ui/tokens';
 
 const ddmm = (d: Date) => d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export default function Log() {
   const { state, setClinicVisit } = useStore();
+  const c = useColors();
   const settings = state.settings!;
   const unit = settings.glucoseUnit;
   const [view, setView] = useState<'meals' | 'clinic' | 'patterns'>('meals');
+  const params = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (params.view === 'clinic') setView('clinic');
+  }, [params.view]);
   const [visitText, setVisitText] = useState(state.clinicVisit?.visitDate ?? '');
   const [visitError, setVisitError] = useState<string | null>(null);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
@@ -90,12 +97,12 @@ export default function Log() {
             <Section key={d.ymd}>
               <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
                 <Text variant="headline" accessibilityRole="header">{d.label}</Text>
-                <Text variant="subhead" tone="secondary" numeric>{Math.round(d.total)} ג׳ פחמימות</Text>
+                <Text variant="subhead" tone="secondary" numeric>{Math.round(d.total)} ג׳ פחמימות, {Math.round(d.meals.reduce((s, m) => s + (givenUnits(m) ?? 0), 0) * 10) / 10} יח׳</Text>
               </Row>
               {d.meals.map((m, i) => (
                 <View key={m.id}>
-                  {i > 0 ? <Divider /> : null}
-                  <MealRow meal={m} unit={unit} onPress={() => router.push(`/meal/${m.id}`)} />
+                  {i > 0 ? <View style={{ height: 1, backgroundColor: c.surfaceAlt, marginRight: 76 }} /> : null}
+                  <MealLine meal={m} now={now} onPress={() => router.push(`/meal/${m.id}`)} />
                 </View>
               ))}
             </Section>

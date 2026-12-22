@@ -15,9 +15,9 @@ export default function TabsLayout() {
         tabBarActiveTintColor: c.actionText,
         tabBarInactiveTintColor: c.textSecondary,
         tabBarStyle: Platform.OS === 'web'
-          ? ({ backgroundColor: c.bg === '#000000' ? 'rgba(28,28,30,0.82)' : 'rgba(255,255,255,0.82)', borderTopColor: c.separator, backdropFilter: 'saturate(180%) blur(20px)', position: 'absolute' } as object)
+          ? ({ backgroundColor: c.bg === '#000000' ? 'rgba(28,28,30,0.82)' : 'rgba(255,255,255,0.82)', borderTopColor: c.separator, backdropFilter: 'saturate(180%) blur(20px)', position: 'absolute', height: 64, paddingTop: 6, paddingBottom: 8 } as object)
           : { backgroundColor: c.surface, borderTopColor: c.separator },
-        tabBarLabelStyle: Platform.OS === 'web' ? { fontFamily, fontSize: 11 } : { fontSize: 11 },
+        tabBarLabelStyle: Platform.OS === 'web' ? { fontFamily, fontSize: 11, lineHeight: 16, overflow: 'visible' } : { fontSize: 11 },
         sceneStyle: { backgroundColor: c.bg },
       }}
     >

@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SOURCE_LABEL_HE, useCatalog } from '../../data/catalog';
 import { defaultRange, exceedsCap, formatCarbRange, LOW_CONFIDENCE, summarize } from '../../domain/carbMath';
 import { TAG_LABELS_HE } from '../../domain/clinicExport';
 import { isHighFat, searchFoods, type CatalogFood } from '../../domain/foodSearch';
 import { isLow } from '../../domain/glucose';
+import { readingNear } from '../../domain/glucoseCurve';
 import type { Meal, MealItem, MealTag } from '../../domain/types';
 import { formatGlucose, parseGlucose } from '../../domain/units';
-import { newId, useStore } from '../../store/store';
+import { newId, useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { ltr } from '../../ui/bidi';
 import { Chip, Field } from '../../ui/Field';
@@ -17,6 +18,8 @@ import { Photo } from '../../ui/Photo';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
+import { Plate } from '../../ui/Plate';
+import type { Recognized, Unmatched } from '../recognize/recognize';
 import { shortName } from './mealView';
 import { pickMealPhoto } from './photo';
 
@@ -43,7 +46,7 @@ interface ItemDraft {
 /** A typical single serving: prefer medium units and servings, then the smallest sensible portion. */
 const PREFERRED = ['יחידה בינונית', 'יחידה', 'מנה בינונית', 'פרוסה בינונית', 'פרוסה', 'כוס', 'גביע', 'מנה', 'משולש', 'יחידה קטנה', 'מנה קטנה'];
 function defaultPortion(ps: { label: string; grams: number }[]) {
-  const ok = ps.filter((p) => p.grams >= 10 && p.grams <= 400);
+  const ok = ps.filter((p) => p.grams >= 10 && p.grams <= 400 && !p.label.includes('גדול'));
   for (const label of PREFERRED) {
     const hit = ok.find((p) => p.label === label);
     if (hit) return hit;
@@ -73,18 +76,28 @@ function withGrams(d: ItemDraft, text: string, weighed: boolean, portionLabel?: 
   return { ...d, gramsText: text, weighed, item: { ...d.item, grams, gramsLow: r.low, gramsHigh: r.high, confidence: weighed ? 1 : 0.8, editedByUser: true, portionLabel } };
 }
 
-export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initial?: Meal; initialPhoto?: string; onSaved: (m: Meal) => void; onDelete?: () => void }) {
+const draftOf = (item: MealItem): ItemDraft => ({ item, gramsText: String(item.grams), weighed: item.gramsLow === item.gramsHigh, portions: [] });
+
+export function MealEditor({ initial, initialPhoto, recognized, onSaved, onDelete }: { initial?: Meal; initialPhoto?: string; recognized?: Recognized; onSaved: (m: Meal) => void; onDelete?: () => void }) {
   const c = useColors();
   const { state, saveMeal, addFood, addSavedMeal } = useStore();
   const unit = state.settings!.glucoseUnit;
-  const isKid = state.profile?.role === 'kid';
+  const isChild = useAudience() === 'child';
+  const isKid = state.profile?.role === 'kid' || isChild;
   const catalog = useCatalog(state.foods);
 
   const [photo, setPhoto] = useState<string | undefined>(initial?.photoUri ?? initialPhoto);
-  const [title, setTitle] = useState(initial?.title ?? '');
-  const [items, setItems] = useState<ItemDraft[]>(
-    () => initial?.items.map((item) => ({ item, gramsText: String(item.grams), weighed: item.gramsLow === item.gramsHigh, portions: [] })) ?? [],
-  );
+  const [title, setTitle] = useState(initial?.title ?? recognized?.title ?? '');
+  const [items, setItems] = useState<ItemDraft[]>(() => (initial?.items ?? recognized?.items ?? []).map(draftOf));
+  const [unmatched, setUnmatched] = useState<Unmatched[]>(recognized?.unmatched ?? []);
+  const [more, setMore] = useState(false);
+  const [replacing, setReplacing] = useState<Unmatched | null>(null);
+  // Portions come from the catalogue, which loads after the first render.
+  useEffect(() => {
+    if (!catalog.ready) return;
+    const byId = new Map(catalog.foods.map((f) => [f.id, f]));
+    setItems((xs) => xs.map((d) => (d.portions.length ? d : { ...d, portions: (byId.get(d.item.foodId)?.portions ?? []).filter((p) => p.grams <= 600) })));
+  }, [catalog.ready, catalog.foods]);
   const [eatenAt, setEatenAt] = useState(toLocalInput(initial?.eatenAt ?? new Date().toISOString()));
   const glucoseText = (v: number | null | undefined) => (v == null ? '' : formatGlucose(v, unit));
   const [bgBefore, setBgBefore] = useState(glucoseText(initial?.bgBefore));
@@ -110,7 +123,11 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
   const savedMatches = q ? state.savedMeals.filter((m) => m.name.includes(q)).slice(0, 4) : state.savedMeals.slice(0, 6);
 
   const addItem = (f: CatalogFood) => {
-    setItems((xs) => [...xs, draftFromFood(f)]);
+    // A food that replaces one from the photo keeps the photo's weight estimate.
+    const d = draftFromFood(f);
+    setItems((xs) => [...xs, replacing ? withGrams(d, String(replacing.grams), false) : d]);
+    if (replacing) setUnmatched((xs) => xs.filter((x) => x.id !== replacing.id));
+    setReplacing(null);
     setQuery('');
     setNewFood(null);
   };
@@ -130,6 +147,7 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
   const save = () => {
     const e: Record<string, string> = {};
     if (items.length === 0) e.items = 'מוסיפים לפחות רכיב אחד';
+    if (unmatched.length) e.items = 'יש מאכל מהתמונה שלא נמצא במאגר. מחפשים אותו או מסירים אותו.';
     if (items.some((d) => !(d.item.grams > 0))) e.items = 'לכל רכיב צריך כמות בגרמים';
     const bb = parseGlucose(bgBefore, unit);
     const ba = parseGlucose(bgAfter, unit);
@@ -141,6 +159,7 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
     if (Number.isNaN(ci)) e.corrIns = 'מספר יחידות לא תקין';
     const when = new Date(eatenAt);
     if (Number.isNaN(when.getTime())) e.eatenAt = 'זמן לא תקין';
+    if (e.bgBefore || e.bgAfter || e.mealIns || e.corrIns || e.eatenAt) setMore(true);
     if (overCap && !capConfirmed) e.cap = 'צריך לאשר את הכמות החריגה';
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -156,7 +175,9 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
       carbsHigh: summary.high,
       mealInsulin: mi,
       correctionInsulin: ci,
-      bgBefore: bb,
+      dose: initial?.dose ?? null,
+      insulinGivenAt: mi == null && ci == null ? null : (initial?.insulinGivenAt ?? null),
+      bgBefore: bb ?? readingNear(state.readings, when)?.mgdl ?? null,
       bgAfter2h: ba,
       bgAfterAt: ba == null ? null : initial?.bgAfter2h === ba ? initial.bgAfterAt : null,
       tags,
@@ -177,19 +198,30 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
           </Pressable>
         </View>
       ) : (
-        <Button kind="secondary" icon="camera" label="הוספת תמונה" onPress={async () => setPhoto((await pickMealPhoto(Platform.OS === 'web' ? 'library' : 'camera')) ?? undefined)} />
+        <Button kind="secondary" icon="camera" label="הוספת תמונה" onPress={async () => setPhoto((await pickMealPhoto(Platform.OS === 'web' ? 'library' : 'camera'))?.keep)} />
       )}
 
       <View style={[styles.totalCard, { backgroundColor: c.surface }]} accessible accessibilityLiveRegion="polite"
         accessibilityLabel={`סך הכול ${Math.round(summary.total)} גרם פחמימות${range ? `, טווח ${range}` : ''}`}>
-        <Text variant="display" numeric align="center">{Math.round(summary.total)}</Text>
-        <Text variant="headline" tone="secondary" align="center" numeric>{range ? `גרם פחמימות · טווח ${ltr(range)}` : 'גרם פחמימות'}</Text>
+        <Plate items={items.map((d) => d.item)} total={summary.total} size={168} />
+        {range ? <Text variant="subhead" tone="secondary" align="center" numeric>טווח {ltr(range)} גרם</Text> : null}
         {summary.itemsNeedingReview.length ? <Text variant="footnote" tone="secondary" align="center">יש רכיבים שכדאי לבדוק שוב</Text> : null}
       </View>
 
       <Section heading="מה בצלחת">
         <View style={{ gap: space.md }}>
-          {items.length === 0 ? <Text tone="secondary">מחפשים מאכל במאגר ומוסיפים אותו לצלחת.</Text> : null}
+          {recognized?.question ? <Text variant="headline">{recognized.question}</Text> : null}
+          {unmatched.map((u) => (
+            <View key={u.id} style={[styles.newFood, { borderColor: c.separator }]}>
+              <Text variant="headline">{u.name}, כ-{u.grams} ג׳</Text>
+              <Text variant="footnote" tone="secondary">זוהה בתמונה ולא נמצא במאגר, ולכן לא נספר בפחמימות.</Text>
+              <Row style={{ flexWrap: 'wrap' }}>
+                <Button kind="secondary" label="חיפוש במאגר" onPress={() => { setQuery(u.name); setReplacing(u); }} />
+                <Button kind="plain" label="זה לא בצלחת" onPress={() => setUnmatched((xs) => xs.filter((x) => x.id !== u.id))} />
+              </Row>
+            </View>
+          ))}
+          {items.length === 0 && !unmatched.length ? <Text tone="secondary">מחפשים מאכל במאגר ומוסיפים אותו לצלחת.</Text> : null}
           {items.map((d, i) => (
             <View key={d.item.id} style={{ gap: space.sm }}>
               {i > 0 ? <Divider /> : null}
@@ -218,13 +250,19 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
                 <Field compact label="כמות" suffix="גרם" keyboardType="decimal-pad" value={d.gramsText}
                   onChangeText={(v) => updateItem(d.item.id, (x) => withGrams(x, v, x.weighed))} />
                 <Chip label="שקלתי" selected={d.weighed} onPress={() => updateItem(d.item.id, (x) => withGrams(x, x.gramsText, !x.weighed, x.item.portionLabel))} />
-                <Chip label="עשיר בשומן" selected={d.item.highFatOrProtein}
-                  onPress={() => updateItem(d.item.id, (x) => ({ ...x, item: { ...x.item, highFatOrProtein: !x.item.highFatOrProtein } }))} />
+                {!isChild ? <Chip label="עשיר בשומן" selected={d.item.highFatOrProtein}
+                  onPress={() => updateItem(d.item.id, (x) => ({ ...x, item: { ...x.item, highFatOrProtein: !x.item.highFatOrProtein } }))} /> : null}
               </Row>
               {!d.weighed ? (
                 <Text variant="footnote" tone="secondary" numeric>
-                  הערכה בעין: {ltr(`${d.item.gramsLow}–${d.item.gramsHigh}`)} גרם{d.item.confidence < LOW_CONFIDENCE ? ' · כדאי לבדוק את הרכיב הזה' : ''}
+                  הערכה בעין: {ltr(`${d.item.gramsLow}–${d.item.gramsHigh}`)} גרם
                 </Text>
+              ) : null}
+              {d.item.confidence < LOW_CONFIDENCE ? (
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Text variant="subhead" style={{ flex: 1, minWidth: 160 }}>הזיהוי לא בטוח כאן. זה המאכל, וזו הכמות?</Text>
+                  <Button kind="secondary" label="כן, נכון" onPress={() => updateItem(d.item.id, (x) => ({ ...x, item: { ...x.item, confidence: 0.8, editedByUser: true } }))} />
+                </Row>
               ) : null}
             </View>
           ))}
@@ -287,6 +325,9 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
         </Section>
       ) : null}
 
+      {!more ? (
+        <Button kind="plain" label="שעה, סוכר, אינסולין והערות" onPress={() => setMore(true)} />
+      ) : (
       <Section heading="ליומן">
         <View style={{ gap: space.md }}>
           <Field label="שם הארוחה" value={title} onChangeText={setTitle} placeholder="למשל: שניצל עם אורז" />
@@ -301,11 +342,13 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
               <Text variant="headline" tone="low" style={{ flex: 1 }}>סוכר נמוך ({formatGlucose(bgBeforeMgdl!, unit)}). קודם מטפלים בנמוך לפי ההנחיות שלכם.</Text>
             </View>
           ) : null}
+          {!isChild ? <>
           <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <Field compact label="אינסולין לאוכל" suffix="יח׳" keyboardType="decimal-pad" value={mealIns} onChangeText={setMealIns} error={errors.mealIns} />
+            <Field compact label="אינסולין שניתן לאוכל" suffix="יח׳" keyboardType="decimal-pad" value={mealIns} onChangeText={setMealIns} error={errors.mealIns} />
             <Field compact label="אינסולין לתיקון" suffix="יח׳" keyboardType="decimal-pad" value={corrIns} onChangeText={setCorrIns} error={errors.corrIns} />
           </Row>
-          <Text variant="footnote" tone="secondary">רושמים את מה שהוזרק בפועל. האפליקציה לא מחשבת מינון.</Text>
+          <Text variant="footnote" tone="secondary">רק אם האינסולין כבר ניתן. אחרת משאירים ריק, ואחרי השמירה עוברים לאישור הכמות.</Text>
+          </> : null}
           <Row style={{ flexWrap: 'wrap' }}>
             {TAGS.map((t) => (
               <Chip key={t} label={TAG_LABELS_HE[t]} selected={tags.includes(t)} onPress={() => setTags((xs) => (xs.includes(t) ? xs.filter((x) => x !== t) : [...xs, t]))} />
@@ -316,8 +359,9 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
           {saveAsName != null ? <Field label="שם הארוחה הקבועה" placeholder="הכריך של הבוקר" value={saveAsName} onChangeText={setSaveAsName} /> : null}
         </View>
       </Section>
+      )}
 
-      <Button label="שמירת הארוחה" onPress={save} haptic large={isKid} />
+      <Button label={isChild ? 'שליחה להורים' : 'שמירת הארוחה'} onPress={save} haptic large={isKid} />
       {onDelete ? <Button kind="secondary" label="מחיקת הארוחה" onPress={onDelete} /> : null}
     </View>
   );
@@ -326,7 +370,7 @@ export function MealEditor({ initial, initialPhoto, onSaved, onDelete }: { initi
 const styles = StyleSheet.create({
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg },
   photoX: { position: 'absolute', top: space.md, left: space.md, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
-  totalCard: { borderRadius: radius.lg, paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.xs },
+  totalCard: { alignItems: 'center', borderRadius: radius.lg, paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.xs },
   result: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, minHeight: 48 },
   newFood: { gap: space.md, padding: space.md, borderWidth: 1, borderRadius: radius.md },
   alert: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md },

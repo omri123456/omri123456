@@ -6,16 +6,20 @@ import { photoSource } from '../../demo/photos';
 import { SOURCE_LABEL_HE } from '../../data/catalog';
 import { formatCarbRange } from '../../domain/carbMath';
 import { TAG_LABELS_HE } from '../../domain/clinicExport';
+import { givenUnits, openMeal } from '../../domain/dose';
 import { formatDuration } from '../../domain/glucoseCurve';
 import { formatGlucose } from '../../domain/units';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { mealCurve, mealStats, mealTitle, shortName, slotLabel, timeLabel } from '../../features/meal/mealView';
-import { useStore } from '../../store/store';
+import { useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { ltr } from '../../ui/bidi';
 import { GlucoseValue } from '../../ui/GlucoseValue';
 import { Icon } from '../../ui/Icon';
 import { Divider, Row, Screen, Section } from '../../ui/Layout';
+import { AdultDose } from '../../features/dose/AdultDose';
+import { ChildDose } from '../../features/dose/ChildDose';
+import { Plate, PlateLegend } from '../../ui/Plate';
 import { Photo } from '../../ui/Photo';
 import { ResponseChart } from '../../ui/ResponseChart';
 import { Text } from '../../ui/Text';
@@ -30,10 +34,11 @@ function back() {
 export default function MealScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const { state, deleteMeal } = useStore();
   const meal = state.meals.find((m) => m.id === id);
-  const [editing, setEditing] = useState(false);
+  const audience = useAudience();
+  const [editing, setEditing] = useState(edit === '1');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!meal) {
@@ -47,12 +52,14 @@ export default function MealScreen() {
 
   if (editing) {
     return (
-      <Screen title="עריכת ארוחה" trailing={<Button kind="plain" label="ביטול" onPress={() => setEditing(false)} />}>
-        <MealEditor initial={meal} onSaved={() => setEditing(false)} onDelete={() => { setEditing(false); setConfirmDelete(true); }} />
+      <Screen title="עריכת ארוחה" trailing={<Button kind="plain" label="ביטול" onPress={() => (edit === '1' ? back() : setEditing(false))} />}>
+        <MealEditor initial={meal} onSaved={() => (edit === '1' ? back() : setEditing(false))} onDelete={() => { setEditing(false); setConfirmDelete(true); }} />
       </Screen>
     );
   }
 
+  const isOpen = openMeal([meal], new Date()) != null;
+  const showGlucose = state.profile?.showGlucose !== false;
   const hasPhoto = !!photoSource(meal.photoUri);
   const pts = mealCurve(meal, state.readings);
   const stats = mealStats(meal, state.readings);
@@ -86,12 +93,19 @@ export default function MealScreen() {
 
           <View style={[styles.card, { backgroundColor: c.surface }]}>
             <View accessible accessibilityLabel={`${Math.round(meal.totalCarbs)} גרם פחמימות${range ? `, טווח ${range}` : ''}`} style={{ alignItems: 'center' }}>
-              <Text variant="display" numeric align="center">{Math.round(meal.totalCarbs)}</Text>
-              <Text variant="headline" tone="secondary" align="center" numeric>{range ? `גרם פחמימות · טווח ${ltr(range)}` : 'גרם פחמימות'}</Text>
+              <Plate items={meal.items} total={meal.totalCarbs} size={176} />
+              {range ? <Text variant="subhead" tone="secondary" align="center" numeric>טווח {ltr(range)} גרם</Text> : null}
             </View>
+            <PlateLegend items={meal.items} names={(i) => shortName(i.nameHe)} />
+            <Divider />
+            {audience === 'child' ? <ChildDose meal={meal} /> : isOpen || givenUnits(meal) != null ? <AdultDose key={`${meal.id}-${meal.totalCarbs}`} meal={meal} self={audience === 'adult'} /> : <Text tone="secondary">לא נרשם אינסולין לארוחה הזו.</Text>}
+          </View>
+
+          {showGlucose && pts.length > 0 ? (
+          <View style={[styles.card, { backgroundColor: c.surface }]}>
             {pts.length > 0 ? (
               <>
-                <Divider />
+                <Text variant="headline">הסוכר ב-3 השעות שאחרי</Text>
                 <ResponseChart points={pts} unit={unit} height={170}
                   label={stats ? `שיא ${formatGlucose(stats.peak, unit)} אחרי ${formatDuration(stats.peakMinutes)}` : 'ערכי סוכר לפני ואחרי'} />
                 {stats ? (
@@ -112,6 +126,7 @@ export default function MealScreen() {
               </>
             ) : null}
           </View>
+          ) : null}
 
           <Section heading="ביומן">
             <View style={{ gap: space.md }}>
@@ -139,7 +154,7 @@ export default function MealScreen() {
             </View>
           </Section>
 
-          <Section heading="מה היה בצלחת">
+          <Section heading="מאיפה המספרים">
             {meal.items.map((it, i) => (
               <View key={it.id}>
                 {i > 0 ? <Divider /> : null}

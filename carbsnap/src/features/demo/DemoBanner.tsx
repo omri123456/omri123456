@@ -14,7 +14,7 @@ export function DemoBanner() {
   return (
     <View style={[styles.wrap, { backgroundColor: c.surfaceAlt }]} accessibilityRole="summary">
       <Text variant="footnote" style={{ flex: 1 }}>
-        {confirm ? 'למחוק את נתוני הדוגמה ולהתחיל מחדש?' : 'שבוע לדוגמה: ארוחות אמיתיות ממאגר צמרת, ערכי סוכר מדומים.'}
+        {confirm ? 'למחוק את נתוני הדוגמה ולהתחיל מחדש?' : 'נתונים לדוגמה. הסוכר, האינסולין וההגדרות מדומים.'}
       </Text>
       {confirm ? (
         <>

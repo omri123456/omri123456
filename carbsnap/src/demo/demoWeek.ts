@@ -11,11 +11,11 @@ import { toYmd, addDays } from '../domain/clinicWeek';
  * Glucose is SIMULATED (a simple meal-response model with noise) and labelled as sample data in the UI.
  */
 
-export const DEMO_PROFILE: Profile = { role: 'adult', displayName: 'דנה', disclaimerAcceptedAt: '' };
+export const DEMO_PROFILE: Profile = { role: 'parent', displayName: 'נועם', disclaimerAcceptedAt: '' };
 
 export const DEMO_SETTINGS: PatientSettings = {
-  deliveryMethod: 'pump',
-  pumpModel: 'משאבה לדוגמה',
+  deliveryMethod: 'pens',
+  pumpModel: '',
   cgmModel: 'חיישן לדוגמה',
   insulinType: 'אינסולין מהיר',
   icrSchedule: [
@@ -27,7 +27,17 @@ export const DEMO_SETTINGS: PatientSettings = {
   targetBg: 110,
   insulinDurationHours: 4,
   glucoseUnit: 'mg/dL',
+  doseStep: 0.5,
+  maxDose: 10,
 };
+
+/** Eaten minutes ago, so the approval flow can be tried right away. */
+const PENDING: Template = {
+  title: 'פסטה עם רוטב עגבניות וסלט',
+  photo: 'pasta',
+  parts: [['56112528', 180, 'כוס'], ['74404038', 60, 'כף'], ['75145018', 100]],
+};
+const PENDING_MIN = 4;
 
 type Part = [code: string, grams: number, portion?: string];
 interface Template {
@@ -105,7 +115,9 @@ export function buildDemoWeek(rows: TzameretRow[], now: Date): DemoWeek {
     if (d % 2 === 1) plan.push({ at: at(16, 40, 30), template: d === 3 ? { ...SNACK, tags: ['exercise'], note: 'אחרי ריצה' } : SNACK, slot: 'snack' });
     plan.push({ at: at(19, 40, 50), template: DINNERS[(6 - d) % DINNERS.length], slot: 'dinner' });
   }
-  const eaten = plan.filter((p) => p.at.getTime() <= now.getTime() - 20 * MIN);
+  const eaten = plan.filter((p) => p.at.getTime() <= now.getTime() - 75 * MIN);
+  const pending = now.getHours() >= 6 && now.getHours() < 23;
+  if (pending) eaten.push({ at: new Date(now.getTime() - PENDING_MIN * MIN), template: PENDING, slot: 'snack' });
 
   // 2. Build meal items from real foods.
   const meals: Meal[] = eaten.map((p, i) => {
@@ -191,6 +203,8 @@ export function buildDemoWeek(rows: TzameretRow[], now: Date): DemoWeek {
       m.bgAfterAt = null;
     }
     if (i === 9) m.mealInsulin = null;
+    m.insulinGivenAt = m.mealInsulin == null ? null : m.eatenAt;
+    if (pending && i === meals.length - 1) Object.assign(m, { mealInsulin: null, correctionInsulin: null, insulinGivenAt: null, bgAfter2h: null, bgAfterAt: null });
   });
 
   return {

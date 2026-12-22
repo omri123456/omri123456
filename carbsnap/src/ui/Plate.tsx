@@ -1,0 +1,76 @@
+import { Image, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { photoSource } from '../demo/photos';
+import type { MealItem } from '../domain/types';
+import { Text } from './Text';
+import { useColors } from './theme';
+
+/** Foods with at least 1 g of carbs, richest first, with the wheat step each one gets on the plate. */
+export function carbShares(items: Pick<MealItem, 'id' | 'grams' | 'carbsPer100g'>[]) {
+  const withCarbs = items.map((i) => ({ id: i.id, carbs: (i.grams * i.carbsPer100g) / 100 })).filter((i) => i.carbs >= 1).sort((a, b) => b.carbs - a.carbs);
+  const total = withCarbs.reduce((s, i) => s + i.carbs, 0);
+  return withCarbs.map((i, k) => ({ ...i, share: i.carbs / total, step: Math.min(k, 3) }));
+}
+
+/**
+ * Signature element: the meal as a plate. The rim is divided by how many carbs each food brings,
+ * and the number in the middle is the total. A photo fills the plate when there is one.
+ */
+export function Plate({ items, total, size, photoUri, label }: { items: MealItem[]; total: number; size: number; photoUri?: string; label?: string }) {
+  const c = useColors();
+  const steps = [c.carb1, c.carb2, c.carb3, c.carb4];
+  const rim = Math.max(5, size * 0.075);
+  const r = (size - rim) / 2;
+  const len = 2 * Math.PI * r;
+  const shares = carbShares(items);
+  const gap = shares.length > 1 ? rim * 0.45 : 0;
+  const src = photoSource(photoUri);
+  const inner = size - rim * 2 - size * 0.06;
+  const numSize = size * (total >= 100 ? 0.29 : 0.35);
+  let offset = 0;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible={!!label} accessibilityLabel={label}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surfaceAlt} strokeWidth={rim} fill="none" />
+        {shares.map((s) => {
+          const start = offset;
+          offset += s.share * len;
+          return (
+            <Circle key={s.id} cx={size / 2} cy={size / 2} r={r} stroke={steps[s.step]} strokeWidth={rim} fill="none"
+              strokeDasharray={`${Math.max(1, s.share * len - gap)} ${len}`} strokeDashoffset={-start} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+          );
+        })}
+      </Svg>
+      {src ? (
+        <View style={{ position: 'absolute', width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden' }}>
+          <Image source={src} style={{ width: inner, height: inner }} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
+        </View>
+      ) : null}
+      <Text numeric align="center" style={{ fontSize: numSize, lineHeight: numSize * 1.08, fontWeight: '600', letterSpacing: -numSize * 0.02, color: src ? '#FFFFFF' : c.text }} maxFontSizeMultiplier={1.2}>
+        {Math.round(total)}
+      </Text>
+      {size >= 120 ? <Text variant="footnote" align="center" style={{ color: src ? '#FFFFFF' : c.textSecondary }}>גרם פחמימות</Text> : null}
+    </View>
+  );
+}
+
+/** What each colour on the rim stands for, with the carbs of every food. */
+export function PlateLegend({ items, names }: { items: MealItem[]; names: (i: MealItem) => string }) {
+  const c = useColors();
+  const steps = [c.carb1, c.carb2, c.carb3, c.carb4];
+  const step = new Map(carbShares(items).map((s) => [s.id, s.step]));
+  const sorted = [...items].sort((a, b) => b.grams * b.carbsPer100g - a.grams * a.carbsPer100g);
+  return (
+    <View style={{ gap: 10 }}>
+      {sorted.map((i) => (
+        <View key={i.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: step.has(i.id) ? steps[step.get(i.id)!] : c.surfaceAlt }} />
+          <Text style={{ flex: 1 }} numberOfLines={1}>{names(i)}</Text>
+          <Text variant="footnote" tone="secondary" numeric>{Math.round(i.grams)} ג׳</Text>
+          <Text variant="headline" numeric align="left" style={{ minWidth: 28 }}>{Math.round((i.grams * i.carbsPer100g) / 100)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
