@@ -1,26 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { photoSource } from '../../demo/photos';
+import { StyleSheet, View } from 'react-native';
 import { SOURCE_LABEL_HE } from '../../data/catalog';
-import { formatCarbRange } from '../../domain/carbMath';
 import { TAG_LABELS_HE } from '../../domain/clinicExport';
 import { givenUnits, openMeal } from '../../domain/dose';
 import { formatDuration } from '../../domain/glucoseCurve';
 import { formatGlucose } from '../../domain/units';
+import { MealHero } from '../../features/meal/MealHero';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { mealCurve, mealStats, mealTitle, shortName, slotLabel, timeLabel } from '../../features/meal/mealView';
 import { useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
-import { ltr } from '../../ui/bidi';
 import { GlucoseValue } from '../../ui/GlucoseValue';
-import { Icon } from '../../ui/Icon';
 import { Divider, Row, Screen, Section } from '../../ui/Layout';
 import { AdultDose } from '../../features/dose/AdultDose';
 import { ChildDose } from '../../features/dose/ChildDose';
-import { Plate, PlateLegend } from '../../ui/Plate';
-import { Photo } from '../../ui/Photo';
+import { PlateLegend } from '../../ui/Plate';
 import { ResponseChart } from '../../ui/ResponseChart';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
@@ -33,7 +28,6 @@ function back() {
 
 export default function MealScreen() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const { state, deleteMeal } = useStore();
   const meal = state.meals.find((m) => m.id === id);
@@ -60,44 +54,16 @@ export default function MealScreen() {
 
   const isOpen = openMeal([meal], new Date()) != null;
   const showGlucose = state.profile?.showGlucose !== false;
-  const hasPhoto = !!photoSource(meal.photoUri);
   const pts = mealCurve(meal, state.readings);
   const stats = mealStats(meal, state.readings);
-  const range = formatCarbRange(meal.carbsLow, meal.carbsHigh);
   const date = new Date(meal.eatenAt).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}>
-      <View style={styles.inner}>
-        {hasPhoto ? (
-          <View>
-            <Photo uri={meal.photoUri} style={styles.hero} label={mealTitle(meal)} />
-            <Pressable accessibilityRole="button" accessibilityLabel="חזרה" onPress={back}
-              style={[styles.back, { top: insets.top + space.md, backgroundColor: 'rgba(0,0,0,0.45)' }]}>
-              <Icon name="back" size={22} color="#FFFFFF" />
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View style={[styles.content, { backgroundColor: c.bg }, !hasPhoto && { marginTop: 0, paddingTop: insets.top + space.lg }]}>
-          {!hasPhoto ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="חזרה" onPress={back} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44 }}>
-              <Icon name="back" size={20} color={c.actionText} />
-              <Text tone="action">חזרה</Text>
-            </Pressable>
-          ) : null}
-          <View style={{ gap: 2 }}>
-            <Text variant="subhead" tone="secondary">{slotLabel(meal.eatenAt)} · {date} · {timeLabel(meal.eatenAt)}</Text>
-            <Text variant="title" accessibilityRole="header">{mealTitle(meal)}</Text>
-          </View>
-
+    <Screen overline={`${slotLabel(meal.eatenAt)}, ${date}, ${timeLabel(meal.eatenAt)}`} title={mealTitle(meal)} trailing={<Button kind="plain" icon="back" label="חזרה" onPress={back} />}>
           <View style={[styles.card, { backgroundColor: c.surface }]}>
-            <View accessible accessibilityLabel={`${Math.round(meal.totalCarbs)} גרם פחמימות${range ? `, טווח ${range}` : ''}`} style={{ alignItems: 'center' }}>
-              <Plate items={meal.items} total={meal.totalCarbs} size={176} />
-              {range ? <Text variant="subhead" tone="secondary" align="center" numeric>טווח {ltr(range)} גרם</Text> : null}
-            </View>
+            <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={280} />
             <PlateLegend items={meal.items} names={(i) => shortName(i.nameHe)} />
-            <Divider />
+            <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />
             {audience === 'child' ? <ChildDose meal={meal} /> : isOpen || givenUnits(meal) != null ? <AdultDose key={`${meal.id}-${meal.totalCarbs}`} meal={meal} self={audience === 'adult'} /> : <Text tone="secondary">לא נרשם אינסולין לארוחה הזו.</Text>}
           </View>
 
@@ -172,7 +138,7 @@ export default function MealScreen() {
             ))}
           </Section>
 
-          <Button label={meal.bgAfter2h == null ? 'השלמת ערכים ועריכה' : 'עריכה'} onPress={() => setEditing(true)} />
+          {audience === 'child' && givenUnits(meal) != null ? null : <Button kind="secondary" large label={meal.bgAfter2h == null ? 'השלמת ערכים ועריכה' : 'עריכה'} onPress={() => setEditing(true)} />}
           {confirmDelete ? (
             <View style={{ gap: space.sm }}>
               <Text>למחוק את הארוחה מהיומן? אי אפשר לבטל.</Text>
@@ -180,16 +146,10 @@ export default function MealScreen() {
               <Button kind="secondary" label="ביטול" onPress={() => setConfirmDelete(false)} />
             </View>
           ) : null}
-        </View>
-      </View>
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  inner: { width: '100%', maxWidth: 640, alignSelf: 'center' },
-  hero: { width: '100%', aspectRatio: 4 / 3 },
-  back: { position: 'absolute', right: space.lg, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: space.lg, gap: space.lg, marginTop: -space.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
-  card: { borderRadius: radius.lg, padding: space.lg, gap: space.md },
+  card: { borderRadius: radius.xl, padding: space.xl, gap: space.xl },
 });

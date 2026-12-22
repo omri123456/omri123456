@@ -6,7 +6,7 @@ import { DemoBanner } from '../../features/demo/DemoBanner';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { pickMealPhoto } from '../../features/meal/photo';
 import { recognitionAvailable, recognizeErrorText, recognizeMeal, type Recognized } from '../../features/recognize/recognize';
-import { useAudience, useStore } from '../../store/store';
+import { newId, useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
@@ -99,9 +99,8 @@ export default function Capture() {
         {(['tr', 'tl', 'br', 'bl'] as const).map((k) => (
           <View key={k} style={[styles.corner, styles[k]]} />
         ))}
-        <Icon name="plate" size={56} color="rgba(255,255,255,0.35)" />
-        <Text variant="headline" align="center" style={{ color: '#FFFFFF' }}>מצלמים את הצלחת מלמעלה</Text>
-        <Text variant="footnote" align="center" style={{ color: 'rgba(255,255,255,0.7)' }}>כל הצלחת בתוך המסגרת, באור טוב</Text>
+        <Text variant="title2" align="center" style={{ color: '#FFFFFF' }}>מצלמים את הצלחת מלמעלה</Text>
+        <Text variant="subhead" align="center" style={{ color: 'rgba(255,255,255,0.7)' }}>כל הצלחת בתוך המסגרת, באור טוב</Text>
         <View style={styles.controls}>
           <Pressable accessibilityRole="button" accessibilityLabel="בחירה מהגלריה" onPress={() => shoot('library')} style={styles.side}>
             <Icon name="gallery" size={26} color="#FFFFFF" />
@@ -120,7 +119,7 @@ export default function Capture() {
           <Text variant="headline">הארוחות הקבועות שלי</Text>
           <Row style={{ flexWrap: 'wrap' }}>
             {state.savedMeals.map((m) => (
-              <Chip key={m.id} label={m.name} selected={false} onPress={() => setStage('review')} />
+              <Chip key={m.id} label={m.name} selected={false} onPress={() => { setRecognized({ title: m.name, question: '', unmatched: [], items: m.items.map((i) => ({ ...i, id: newId() })) }); setStage('review'); }} />
             ))}
           </Row>
         </View>

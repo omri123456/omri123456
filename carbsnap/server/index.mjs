@@ -7,17 +7,16 @@ import { recognize, RecognitionError } from './recognize.mjs';
 
 /**
  * Serves the built site and the recognition endpoint. The API key stays in this process and never reaches the browser.
- * Listens on this computer only. HOST=0.0.0.0 opens it to the home network (there are no accounts, so don't expose it further).
+ * With SUPABASE_URL set, only signed-in phones can use recognition, each with its own hourly limit. Without it there is
+ * no such check, so keep the default HOST, which listens on this computer only.
  * Photos are passed on for recognition and are not stored or logged here.
  */
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const MAX_BODY = 6 * 1024 * 1024;
-const MAX_PER_HOUR = 60;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.ttf': 'font/ttf' };
-
-let recent = [];
+const MAX_PER_USER = 30;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
 const json = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -48,7 +47,33 @@ function errorOf(e) {
   return [500, 'failed'];
 }
 
-export function createApp(client, model) {
+/** Asks the accounts server who a token belongs to. Null means nobody. */
+export function supabaseUsers(url, key) {
+  const known = new Map();
+  return async (token) => {
+    const hit = known.get(token);
+    if (hit && hit.until > Date.now()) return hit.id;
+    const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (!r || r.status >= 500) throw new RecognitionError('offline', 502);
+    const id = r.ok ? (await r.json()).id : null;
+    if (id) {
+      if (known.size > 5000) known.clear();
+      known.set(token, { id, until: Date.now() + 5 * 60_000 });
+    }
+    return id ?? null;
+  };
+}
+
+/** `userOf` turns a token into a user id. Without it everyone shares one limit. */
+export function createApp(client, model, userOf, { perHour = Number(process.env.MAX_RECOGNITIONS_PER_HOUR ?? 60) } = {}) {
+  let recent = [];
+  const allow = (user) => {
+    const hourAgo = Date.now() - 3600_000;
+    recent = recent.filter((r) => r.at > hourAgo);
+    if (recent.length >= perHour || (user && recent.filter((r) => r.user === user).length >= MAX_PER_USER)) return false;
+    recent.push({ at: Date.now(), user });
+    return true;
+  };
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/api/health') return json(res, 200, { recognition: !!client });
@@ -58,11 +83,14 @@ export function createApp(client, model) {
       const origin = req.headers.origin;
       if (!String(req.headers['content-type']).startsWith('application/json') || (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { error: 'forbidden' });
       if (!client) return json(res, 503, { error: 'no_key' });
-      const hourAgo = Date.now() - 3600_000;
-      recent = recent.filter((t) => t > hourAgo);
-      if (recent.length >= MAX_PER_HOUR) return json(res, 429, { error: 'busy' });
-      recent.push(Date.now());
       try {
+        let user = null;
+        if (userOf) {
+          const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
+          user = token ? await userOf(token) : null;
+          if (!user) return json(res, 401, { error: 'signed_out' });
+        }
+        if (!allow(user)) return json(res, 429, { error: 'busy' });
         const { image } = await readBody(req);
         return json(res, 200, await recognize(client, model, image));
       } catch (e) {
@@ -87,8 +115,11 @@ export function createApp(client, model) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const model = process.env.RECOGNITION_MODEL;
   const client = process.env.ANTHROPIC_API_KEY && model ? new Anthropic({ timeout: 120_000 }) : null;
-  createApp(client, model).listen(PORT, HOST, () => {
+  const { SUPABASE_URL, SUPABASE_KEY } = process.env;
+  if (SUPABASE_URL && !SUPABASE_KEY) throw new Error('SUPABASE_URL is set but SUPABASE_KEY is missing');
+  createApp(client, model, SUPABASE_URL ? supabaseUsers(SUPABASE_URL, SUPABASE_KEY) : undefined).listen(PORT, HOST, () => {
     console.log(`CarbSnap: http://localhost:${PORT}`);
+    console.log(SUPABASE_URL ? 'Recognition needs a signed-in phone.' : 'Recognition is open to anyone who can reach this address.');
     console.log(client ? 'Photo recognition is on.' : 'Photo recognition is off: set ANTHROPIC_API_KEY and RECOGNITION_MODEL to turn it on.');
   });
 }

@@ -5,16 +5,16 @@ import { doseStatus, givenUnits, openMeal } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { readingNear } from '../../domain/glucoseCurve';
 import { useStore } from '../../store/store';
-import { ltr } from '../../ui/bidi';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { Section } from '../../ui/Layout';
-import { Plate, PlateLegend } from '../../ui/Plate';
+import { PlateLegend } from '../../ui/Plate';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { useColors, useWide } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { AdultDose } from '../dose/AdultDose';
 import { LowAlert } from '../dose/LowAlert';
+import { MealHero } from '../meal/MealHero';
 import { MealLine } from '../meal/MealLine';
 import { mealTitle, shortName, timeLabel } from '../meal/mealView';
 import { GlucoseStrip } from './GlucoseStrip';
@@ -22,6 +22,7 @@ import { GlucoseStrip } from './GlucoseStrip';
 /** One question answered at the top: is anything waiting for me? Below it, what was eaten and what was given. */
 export function ParentHome({ self }: { self: boolean }) {
   const c = useColors();
+  const wide = useWide();
   const { state } = useStore();
   const now = new Date();
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -40,28 +41,30 @@ export function ParentHome({ self }: { self: boolean }) {
       {isLow(fresh?.mgdl ?? null) && !open ? <LowAlert mgdl={fresh!.mgdl} unit={state.settings!.glucoseUnit} /> : null}
 
       {open ? (
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.xl, gap: space.xl }}>
-          <View style={{ gap: 2 }}>
-            <Text variant="title" accessibilityRole="header">
-              {doseStatus(open, now) === 'approved' ? 'מחכים להזרקה' : self ? 'כמה להזריק?' : `${name}: ארוחה לאישור`}
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xxl }}>
+          <View style={{ gap: 4 }}>
+            <Text variant="title" align="center" accessibilityRole="header">
+              {doseStatus(open, now) === 'approved' ? 'מחכים להזרקה' : self ? 'כמה להזריק?' : `${name} מחכה לאישור`}
             </Text>
-            <Text tone="secondary" numeric>{mealTitle(open)}, {timeLabel(open.eatenAt)}</Text>
+            <Text tone="secondary" align="center" numeric>{mealTitle(open)}, {timeLabel(open.eatenAt)}</Text>
           </View>
-          <View style={{ alignItems: 'center', gap: space.sm }}>
-            <Plate items={open.items} total={open.totalCarbs} photoUri={open.photoUri} size={176} label={`${Math.round(open.totalCarbs)} גרם פחמימות, טווח ${Math.round(open.carbsLow)} עד ${Math.round(open.carbsHigh)}`} />
-            <Text variant="subhead" tone="secondary" numeric>טווח {ltr(`${Math.round(open.carbsLow)}–${Math.round(open.carbsHigh)}`)} גרם</Text>
+          <View style={wide ? { flexDirection: 'row', gap: 56 } : { gap: space.xxl }}>
+            <View style={{ flex: wide ? 1 : undefined, gap: space.xl }}>
+              <MealHero items={open.items} total={open.totalCarbs} low={open.carbsLow} high={open.carbsHigh} photoUri={open.photoUri} size={wide ? 300 : 240} />
+              <View style={{ gap: space.sm }}>
+                <PlateLegend items={open.items} names={(i) => shortName(i.nameHe)} />
+                <Pressable accessibilityRole="button" onPress={() => router.push(`/meal/${open.id}?edit=1`)} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Text tone="action">משהו לא נכון? תיקון הארוחה</Text>
+                </Pressable>
+              </View>
+            </View>
+            <View style={{ flex: wide ? 1 : undefined, justifyContent: 'center' }}>
+              <AdultDose key={`${open.id}-${open.totalCarbs}`} meal={open} self={self} />
+            </View>
           </View>
-          <View style={{ gap: space.sm }}>
-            <PlateLegend items={open.items} names={(i) => shortName(i.nameHe)} />
-            <Pressable accessibilityRole="button" onPress={() => router.push(`/meal/${open.id}?edit=1`)} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <Text variant="subhead" tone="action">משהו לא נכון? תיקון הארוחה</Text>
-            </Pressable>
-            <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />
-          </View>
-          <AdultDose key={`${open.id}-${open.totalCarbs}`} meal={open} self={self} />
         </View>
       ) : (
-        <View style={{ gap: space.xs }}>
+        <View style={{ gap: space.sm, backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             {latest && !unlogged.length ? <Icon name="check" size={28} color={c.inRangeText} /> : null}
             <Text variant="title" accessibilityRole="header">{!latest ? 'עוד לא נרשמה ארוחה היום' : unlogged.length ? 'חסר רישום אינסולין' : 'הכול רשום'}</Text>
@@ -85,7 +88,7 @@ export function ParentHome({ self }: { self: boolean }) {
           </View>
           {todays.map((m, i) => (
             <View key={m.id}>
-              {i > 0 ? <View style={{ height: 1, backgroundColor: c.surfaceAlt, marginRight: 76 }} /> : null}
+              {i > 0 ? <View style={{ height: 1, backgroundColor: c.surfaceAlt, marginRight: 72 }} /> : null}
               <MealLine meal={m} now={now} onPress={() => router.push(`/meal/${m.id}`)} />
             </View>
           ))}

@@ -3,6 +3,12 @@ import path from 'path';
 import { activeInsulin, approveDose, calculateDose, checkTypedDose, doseStatus, floorToStep, markGiven, openMeal, type DoseContext } from '../src/domain/dose';
 import type { Meal, PatientSettings } from '../src/domain/types';
 
+jest.mock('../src/domain/bolus/featureFlags', () => ({ DOSE_CALCULATION_FOR_ADULTS: true }));
+
+it('is off unless a build turns it on', () => {
+  expect(jest.requireActual('../src/domain/bolus/featureFlags').DOSE_CALCULATION_FOR_ADULTS).toBe(false);
+});
+
 const now = new Date(2026, 11, 22, 12, 0);
 const ago = (min: number) => new Date(now.getTime() - min * 60000).toISOString();
 const settings: PatientSettings = {

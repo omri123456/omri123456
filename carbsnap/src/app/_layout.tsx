@@ -23,14 +23,17 @@ function Gate() {
   const onboarded = !!state.profile && !!state.settings;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-      <Stack.Protected guard={onboarded}>
+      <Stack.Protected guard={onboarded} redirectTo="/welcome">
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="meal/[id]" />
         <Stack.Screen name="settings" />
       </Stack.Protected>
-      <Stack.Protected guard={!onboarded}>
-        <Stack.Screen name="onboarding" />
+      <Stack.Protected guard={!onboarded} redirectTo="/">
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="start" />
       </Stack.Protected>
+      <Stack.Screen name="account" />
+      <Stack.Screen name="join" />
     </Stack>
   );
 }

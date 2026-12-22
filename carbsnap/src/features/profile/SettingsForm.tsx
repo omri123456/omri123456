@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../../domain/bolus/featureFlags';
 import { RANGES, validateSettings, type SettingsErrors } from '../../domain/settingsValidation';
 import type { DeliveryMethod, GlucoseUnit, PatientSettings } from '../../domain/types';
 import { fromMgdl, toMgdl } from '../../domain/units';
@@ -45,7 +46,7 @@ function toDraft(s: PatientSettings | null): Draft {
 function fromDraft(d: Draft): PatientSettings {
   return {
     deliveryMethod: d.deliveryMethod, pumpModel: d.pumpModel.trim(), cgmModel: d.cgmModel.trim(), insulinType: d.insulinType.trim(),
-    icrSchedule: d.icr.filter((e) => e.start || e.icr).map((e) => ({ start: e.start, icr: num(e.icr) })),
+    icrSchedule: d.icr.filter((e) => (CALC ? e.start || e.icr : num(e.icr) > 0)).map((e) => ({ start: e.start, icr: num(e.icr) })),
     isf: toMgdl(num(d.isf), d.unit), targetBg: toMgdl(num(d.targetBg), d.unit), insulinDurationHours: num(d.duration), glucoseUnit: d.unit,
     doseStep: num(d.step), maxDose: d.maxDose.trim() === '' ? undefined : num(d.maxDose),
   };
@@ -67,7 +68,7 @@ export function SettingsForm({ initial, submitLabel, onSubmit }: { initial: Pati
 
   const submit = () => {
     const s = fromDraft(d);
-    const e = validateSettings(s);
+    const e = validateSettings(s, CALC);
     setErrors(e);
     if (Object.keys(e).length === 0) onSubmit(s);
   };
@@ -93,6 +94,7 @@ export function SettingsForm({ initial, submitLabel, onSubmit }: { initial: Pati
         </Row>
       </Section>
 
+      {CALC ? <>
       <Section heading="יחס פחמימה לפי שעות היום" footer="כמה גרם פחמימה מכוסים ביחידת אינסולין אחת. כל יחס חל מהשעה שלו ועד השעה הבאה.">
         <View style={{ gap: space.md }}>
           {d.icr.map((e, i) => (
@@ -123,7 +125,9 @@ export function SettingsForm({ initial, submitLabel, onSubmit }: { initial: Pati
         </View>
       </Section>
 
-      <Section heading="גבולות למינון" footer="בלי מינון מרבי לא יוצג חישוב. חישוב שעובר אותו נחסם, ולא נחתך.">
+      </> : null}
+
+      <Section heading="גבולות למינון" footer={CALC ? 'בלי מינון מרבי לא יוצג חישוב. חישוב שעובר אותו נחסם, ולא נחתך.' : 'אי אפשר לאשר או לרשום כמות מעל המינון המרבי.'}>
         <View style={{ gap: space.md }}>
           <Field label="מינון מרבי להזרקה אחת" value={d.maxDose} onChangeText={(v) => set('maxDose', v)} keyboardType="decimal-pad" suffix="יח׳" error={errors.maxDose} />
           <Text variant="subhead" tone="secondary">הקפיצה הקטנה ביותר</Text>
@@ -136,7 +140,7 @@ export function SettingsForm({ initial, submitLabel, onSubmit }: { initial: Pati
       <Text variant="footnote" tone="secondary">
         את הערכים האלה קובע הצוות המטפל. האפליקציה רק בודקת שאין טעות הקלדה, ולא מציעה ערכים.
       </Text>
-      <Button label={submitLabel} onPress={submit} haptic />
+      <Button large label={submitLabel} onPress={submit} haptic />
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { authHeader } from '../../cloud/api';
 import { loadTzameret } from '../../data/catalog';
 import { isHighFat, type CatalogFood } from '../../domain/foodSearch';
 import type { MealItem } from '../../domain/types';
@@ -29,6 +30,7 @@ export const RECOGNIZE_ERROR_HE: Record<string, string> = {
   bad_key: 'השרת לא הצליח להתחבר לשירות הזיהוי. בודקים את המפתח.',
   busy: 'יותר מדי בקשות כרגע. אפשר לנסות שוב בעוד כמה דקות.',
   offline: 'אין חיבור לשירות הזיהוי.',
+  signed_out: 'הזיהוי מהתמונה עובד אחרי שפותחים חשבון.',
   too_large: 'התמונה גדולה מדי.',
 };
 export const recognizeErrorText = (code: string) => RECOGNIZE_ERROR_HE[code] ?? 'הזיהוי לא הצליח הפעם.';
@@ -63,7 +65,7 @@ export function toRecognized(data: { title?: string; question?: string; items: S
 }
 
 export async function recognizeMeal(image: string): Promise<Recognized> {
-  const r = await fetch('/api/recognize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) }).catch(() => {
+  const r = await fetch('/api/recognize', { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeader()) }, body: JSON.stringify({ image }) }).catch(() => {
     throw new Error('offline');
   });
   const data = await r.json().catch(() => ({ error: 'failed' }));

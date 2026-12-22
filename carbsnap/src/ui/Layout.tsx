@@ -2,24 +2,25 @@ import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './Text';
-import { useColors } from './theme';
+import { useColors, useWide } from './theme';
 import { radius, space } from './tokens';
 
-export function Screen({ title, overline, trailing, children }: { title?: string; overline?: string; trailing?: ReactNode; children: ReactNode }) {
+export function Screen({ title, overline, trailing, wide, children }: { title?: string; overline?: string; trailing?: ReactNode; wide?: boolean; children: ReactNode }) {
   const c = useColors();
+  const isWide = useWide();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
       style={{ backgroundColor: c.bg }}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.xxl + (Platform.OS === 'web' ? 64 : 0) }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + (isWide ? 104 : space.xl), paddingBottom: insets.bottom + (Platform.OS === 'web' ? 128 : space.xxl) }]}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.inner}>
+      <View style={[styles.inner, wide && { maxWidth: 1040 }]}>
         {title ? (
           <View style={styles.titleRow}>
             <View style={{ flexShrink: 1 }}>
               {overline ? <Text variant="subhead" tone="secondary">{overline}</Text> : null}
-              <Text variant="largeTitle" accessibilityRole="header">
+              <Text variant={isWide ? 'hero' : 'largeTitle'} accessibilityRole="header">
                 {title}
               </Text>
             </View>
@@ -38,7 +39,7 @@ export function Section({ heading, footer, children, style }: { heading?: string
   return (
     <View style={styles.section}>
       {heading ? (
-        <Text variant="footnote" tone="secondary" style={styles.sectionHeading} accessibilityRole="header">
+        <Text variant="title2" style={styles.sectionHeading} accessibilityRole="header">
           {heading}
         </Text>
       ) : null}
@@ -63,11 +64,11 @@ export function Row({ children, style }: { children: ReactNode; style?: ViewStyl
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, flexGrow: 1 },
-  inner: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: space.lg },
+  inner: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: space.xl },
   titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md },
-  section: { gap: space.sm },
-  sectionHeading: { paddingHorizontal: space.lg },
-  sectionFooter: { paddingHorizontal: space.lg },
-  surface: { borderRadius: radius.lg, padding: space.lg },
+  section: { gap: space.md },
+  sectionHeading: { paddingHorizontal: space.xs },
+  sectionFooter: { paddingHorizontal: space.xs },
+  surface: { borderRadius: radius.lg, padding: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });

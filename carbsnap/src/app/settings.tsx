@@ -1,6 +1,8 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { problemText, rpc, whoAmI } from '../cloud/api';
+import { cloud } from '../cloud/client';
 import { SettingsForm } from '../features/profile/SettingsForm';
 import { useStore } from '../store/store';
 import { Button } from '../ui/Button';
@@ -23,7 +25,23 @@ export default function Settings() {
   const { state, updateProfile, updateSettings, removeFood, removeSavedMeal, resetAll } = useStore();
   const [saved, setSaved] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<'out' | 'delete' | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (state.link) whoAmI().then((me) => setEmail(me?.email ?? null));
+  }, [state.link]);
+  const deleteAccount = async () => {
+    setProblem(null);
+    try {
+      await rpc('delete_my_account');
+      resetAll();
+    } catch (e) {
+      setProblem(problemText(e));
+    }
+  };
 
+  if (state.link?.role === 'child') return <Redirect href="/" />;
   return (
     <Screen title="הגדרות" trailing={<Button kind="plain" icon="back" label="חזרה" onPress={back} />}>
       <SettingsForm initial={state.settings} submitLabel="שמירת ההגדרות" onSubmit={(s) => { updateSettings(s); setSaved(true); }} />
@@ -71,7 +89,39 @@ export default function Settings() {
         )}
       </Section>
 
-      <Section heading="נתונים" footer="בגרסה הזו הכול נשמר רק בדפדפן הזה. ניקוי נתוני הדפדפן מוחק את היומן.">
+      {state.link ? (
+        <Section heading="חשבון">
+          <View style={{ gap: space.md }}>
+            {email ? <Text>{email}</Text> : null}
+            <Text tone="secondary">היומן נשמר בשרת, ורואים אותו רק הטלפונים שבלשונית משפחה.</Text>
+            {leaving === 'out' ? (
+              <>
+                <Text>{state.outbox.length ? 'יש רישומים שעוד לא נשלחו ליומן המשותף. אם מתנתקים עכשיו הם יימחקו.' : 'היומן יוסר מהטלפון הזה. הוא נשאר בחשבון, ואפשר להתחבר שוב.'}</Text>
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Button label="התנתקות" onPress={resetAll} />
+                  <Button kind="secondary" label="ביטול" onPress={() => setLeaving(null)} />
+                </Row>
+              </>
+            ) : leaving === 'delete' ? (
+              <>
+                <Text>{state.link.owner ? 'החשבון והיומן יימחקו לתמיד, גם מכל הטלפונים המחוברים. אי אפשר לשחזר.' : 'החשבון יימחק לתמיד. היומן נשאר אצל מי שפתח אותו.'}</Text>
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Button label="מחיקה לתמיד" onPress={deleteAccount} />
+                  <Button kind="secondary" label="ביטול" onPress={() => setLeaving(null)} />
+                </Row>
+              </>
+            ) : (
+              <Row style={{ flexWrap: 'wrap', gap: space.xl }}>
+                <Button kind="secondary" label="התנתקות מהטלפון הזה" onPress={() => setLeaving('out')} />
+                <Button kind="plain" label="מחיקת החשבון" onPress={() => setLeaving('delete')} />
+              </Row>
+            )}
+            {problem ? <Text tone="low">{problem}</Text> : null}
+          </View>
+        </Section>
+      ) : (
+      <Section heading="נתונים" footer="הכול נשמר רק במכשיר הזה. ניקוי נתוני הדפדפן מוחק את היומן.">
+        {cloud && !state.isDemo && !confirmReset ? <View style={{ marginBottom: space.md }}><Button kind="secondary" label="שמירה גם בחשבון" onPress={() => router.push('/account')} /></View> : null}
         {confirmReset ? (
           <View style={{ gap: space.sm }}>
             <Text>למחוק את כל הנתונים מהמכשיר? אי אפשר לבטל.</Text>
@@ -82,6 +132,7 @@ export default function Settings() {
           <Button kind="secondary" label="מחיקת כל הנתונים" onPress={() => setConfirmReset(true)} />
         )}
       </Section>
+      )}
     </Screen>
   );
 }

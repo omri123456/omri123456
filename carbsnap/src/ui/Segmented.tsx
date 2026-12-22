@@ -21,7 +21,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', borderRadius: radius.md, padding: 2 },
-  item: { flex: 1, minHeight: 36, justifyContent: 'center', borderRadius: radius.md - 2 },
+  wrap: { flexDirection: 'row', borderRadius: radius.pill, padding: 3 },
+  item: { flex: 1, minHeight: 38, justifyContent: 'center', borderRadius: radius.pill },
   on: { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
 });

@@ -56,15 +56,16 @@ export const palette = {
 export type Colors = { [K in keyof (typeof palette)['light']]: string };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 } as const;
+export const radius = { sm: 10, md: 14, lg: 22, xl: 30, pill: 999 } as const;
 
 /** iOS text-style scale; `display` is the carb total, shown large like a clock. */
 export const type = {
-  display: { fontSize: 72, lineHeight: 76, fontWeight: '600', letterSpacing: -1.5 },
-  hero: { fontSize: 44, lineHeight: 48, fontWeight: '600', letterSpacing: -0.8 },
-  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.4 },
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
-  title2: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
+  poster: { fontSize: 88, lineHeight: 92, fontWeight: '700', letterSpacing: -3 },
+  display: { fontSize: 80, lineHeight: 84, fontWeight: '600', letterSpacing: -3 },
+  hero: { fontSize: 52, lineHeight: 56, fontWeight: '700', letterSpacing: -1.6 },
+  largeTitle: { fontSize: 38, lineHeight: 44, fontWeight: '700', letterSpacing: -1 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.6 },
+  title2: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.3 },
   headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   body: { fontSize: 17, lineHeight: 22, fontWeight: '400' },
   callout: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
@@ -76,6 +77,9 @@ export const type = {
 export type TypeVariant = keyof typeof type;
 
 export const fontFamily = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Hebrew", Heebo, "Segoe UI", Roboto, Arial, sans-serif';
+
+/** From this width on, the layout uses two columns and a bar at the top. */
+export const WIDE = 900;
 
 /** Minimum touch target; kid mode uses the larger one. */
 export const touch = { min: 44, kid: 64 } as const;

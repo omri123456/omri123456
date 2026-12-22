@@ -14,11 +14,10 @@ import { ltr } from '../../ui/bidi';
 import { Chip, Field } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { Divider, Row, Section } from '../../ui/Layout';
-import { Photo } from '../../ui/Photo';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
-import { Plate } from '../../ui/Plate';
+import { MealHero } from './MealHero';
 import type { Recognized, Unmatched } from '../recognize/recognize';
 import { shortName } from './mealView';
 import { pickMealPhoto } from './photo';
@@ -189,23 +188,15 @@ export function MealEditor({ initial, initialPhoto, recognized, onSaved, onDelet
   };
 
   return (
-    <View style={{ gap: space.lg }}>
-      {photo ? (
-        <View>
-          <Photo uri={photo} style={styles.photo} label="תמונת הארוחה" />
-          <Pressable accessibilityRole="button" accessibilityLabel="הסרת התמונה" onPress={() => setPhoto(undefined)} style={styles.photoX}>
-            <Icon name="close" size={18} color="#FFFFFF" />
-          </Pressable>
-        </View>
-      ) : (
-        <Button kind="secondary" icon="camera" label="הוספת תמונה" onPress={async () => setPhoto((await pickMealPhoto(Platform.OS === 'web' ? 'library' : 'camera'))?.keep)} />
-      )}
-
+    <View style={{ gap: space.xl }}>
       <View style={[styles.totalCard, { backgroundColor: c.surface }]} accessible accessibilityLiveRegion="polite"
         accessibilityLabel={`סך הכול ${Math.round(summary.total)} גרם פחמימות${range ? `, טווח ${range}` : ''}`}>
-        <Plate items={items.map((d) => d.item)} total={summary.total} size={168} />
-        {range ? <Text variant="subhead" tone="secondary" align="center" numeric>טווח {ltr(range)} גרם</Text> : null}
+        <MealHero items={items.map((d) => d.item)} total={summary.total} low={summary.low} high={summary.high} photoUri={photo} size={240} />
         {summary.itemsNeedingReview.length ? <Text variant="footnote" tone="secondary" align="center">יש רכיבים שכדאי לבדוק שוב</Text> : null}
+      </View>
+      <View style={{ alignItems: 'center', marginTop: -space.sm }}>
+        {photo ? <Button kind="plain" center label="הסרת התמונה" onPress={() => setPhoto(undefined)} />
+          : <Button kind="plain" center icon="camera" label="הוספת תמונה" onPress={async () => setPhoto((await pickMealPhoto(Platform.OS === 'web' ? 'library' : 'camera'))?.keep)} />}
       </View>
 
       <Section heading="מה בצלחת">
@@ -326,7 +317,7 @@ export function MealEditor({ initial, initialPhoto, recognized, onSaved, onDelet
       ) : null}
 
       {!more ? (
-        <Button kind="plain" label="שעה, סוכר, אינסולין והערות" onPress={() => setMore(true)} />
+        <Button kind="plain" center label="שעה, סוכר, אינסולין והערות" onPress={() => setMore(true)} />
       ) : (
       <Section heading="ליומן">
         <View style={{ gap: space.md }}>
@@ -361,16 +352,14 @@ export function MealEditor({ initial, initialPhoto, recognized, onSaved, onDelet
       </Section>
       )}
 
-      <Button label={isChild ? 'שליחה להורים' : 'שמירת הארוחה'} onPress={save} haptic large={isKid} />
+      <Button label={isChild ? 'שליחה להורים' : 'שמירת הארוחה'} onPress={save} haptic large />
       {onDelete ? <Button kind="secondary" label="מחיקת הארוחה" onPress={onDelete} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg },
-  photoX: { position: 'absolute', top: space.md, left: space.md, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
-  totalCard: { alignItems: 'center', borderRadius: radius.lg, paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.xs },
+  totalCard: { alignItems: 'center', borderRadius: radius.xl, paddingVertical: space.xxl, paddingHorizontal: space.lg, gap: space.xs },
   result: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, minHeight: 48 },
   newFood: { gap: space.md, padding: space.md, borderWidth: 1, borderRadius: radius.md },
   alert: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md },

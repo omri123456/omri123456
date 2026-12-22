@@ -61,3 +61,18 @@ test('endpoint guards', async () => {
   assert.equal((await post({ 'content-type': 'application/json', origin: 'https://evil.example' })).status, 403);
   assert.equal((await post({ 'content-type': 'application/json' })).status, 503);
 });
+
+test('with accounts, only signed-in phones get recognition, each within its limit', async () => {
+  const none = () => ok({ title_he: '', items: [], question_he: '' });
+  const app = createApp({ beta: { messages: { parse: async () => none() } } }, 'test-model', async (t) => ({ a: 'user-a', b: 'user-b' })[t] ?? null);
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  const post = (token) => fetch(`http://127.0.0.1:${app.address().port}/api/recognize`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ image: IMG }),
+  }).then((r) => r.status);
+  assert.equal(await post(), 401);
+  assert.equal(await post('forged'), 401);
+  for (let i = 0; i < 30; i++) assert.equal(await post('a'), 200);
+  assert.equal(await post('a'), 429);
+  assert.equal(await post('b'), 200);
+  app.close();
+});

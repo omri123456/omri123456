@@ -60,7 +60,7 @@ export default function Log() {
               patientName: state.profile?.displayName ?? '',
               visitDate: ddmm(parseLocalDate(visit.visitDate)),
               periodLabel: `${ddmm(w.start)} עד ${ddmm(addDays(w.end, -1))}`,
-              settingsSummary: `${settings.deliveryMethod === 'pump' ? `משאבה ${settings.pumpModel}` : 'עטים'}${settings.cgmModel ? ` · חיישן ${settings.cgmModel}` : ''}${settings.insulinType ? ` · ${settings.insulinType}` : ''} · יחס פחמימה: ${settings.icrSchedule.map((e) => `${e.start} 1:${e.icr}`).join(', ')} · ISF ${formatGlucose(settings.isf, unit)} ${unit} · יעד ${formatGlucose(settings.targetBg, unit)} ${unit}`,
+              settingsSummary: `${settings.deliveryMethod === 'pump' ? `משאבה ${settings.pumpModel}` : 'עטים'}${settings.cgmModel ? ` · חיישן ${settings.cgmModel}` : ''}${settings.insulinType ? ` · ${settings.insulinType}` : ''}${settings.icrSchedule.length ? ` · יחס פחמימה: ${settings.icrSchedule.map((e) => `${e.start} 1:${e.icr}`).join(', ')} · ISF ${formatGlucose(settings.isf, unit)} ${unit} · יעד ${formatGlucose(settings.targetBg, unit)} ${unit}` : ''}`,
             }),
           );
     if (ok) setClinicVisit({ ...visit, exportedAt: new Date().toISOString() });
@@ -77,7 +77,7 @@ export default function Log() {
     if (!d) {
       const date = new Date(m.eatenAt);
       const isToday = ymd === toYmd(now);
-      d = { ymd, label: isToday ? 'היום' : date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }), total: 0, meals: [] };
+      d = { ymd, label: isToday ? 'היום' : date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' }), total: 0, meals: [] };
       days.push(d);
     }
     d.meals.push(m);
@@ -96,12 +96,12 @@ export default function Log() {
           days.map((d) => (
             <Section key={d.ymd}>
               <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
-                <Text variant="headline" accessibilityRole="header">{d.label}</Text>
-                <Text variant="subhead" tone="secondary" numeric>{Math.round(d.total)} ג׳ פחמימות, {Math.round(d.meals.reduce((s, m) => s + (givenUnits(m) ?? 0), 0) * 10) / 10} יח׳</Text>
+                <Text variant="title2" accessibilityRole="header">{d.label}</Text>
+                <Text variant="subhead" tone="secondary" numeric>{Math.round(d.total)} ג׳, {Math.round(d.meals.reduce((s, m) => s + (givenUnits(m) ?? 0), 0) * 10) / 10} יח׳</Text>
               </Row>
               {d.meals.map((m, i) => (
                 <View key={m.id}>
-                  {i > 0 ? <View style={{ height: 1, backgroundColor: c.surfaceAlt, marginRight: 76 }} /> : null}
+                  {i > 0 ? <View style={{ height: 1, backgroundColor: c.surfaceAlt, marginRight: 72 }} /> : null}
                   <MealLine meal={m} now={now} onPress={() => router.push(`/meal/${m.id}`)} />
                 </View>
               ))}

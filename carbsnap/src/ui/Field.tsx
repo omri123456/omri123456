@@ -18,13 +18,18 @@ interface Props {
   /** Web-only native pickers; other platforms fall back to text entry in the same format. */
   inputType?: 'text' | 'date' | 'datetime-local' | 'time';
   compact?: boolean;
+  /** One-time codes: large, spaced and centred. */
+  code?: boolean;
+  /** Latin text such as an email address. */
+  ltr?: boolean;
+  autoFocus?: boolean;
 }
 
-export function Field({ label, value, onChangeText, placeholder, suffix, error, hint, keyboardType, multiline, inputType = 'text', compact }: Props) {
+export function Field({ label, value, onChangeText, placeholder, suffix, error, hint, keyboardType, multiline, inputType = 'text', compact, code, ltr, autoFocus }: Props) {
   const c = useColors();
   const inputStyle = [
     styles.input,
-    { color: c.text, backgroundColor: c.surfaceAlt, borderColor: error ? c.lowText : 'transparent' },
+    { color: c.text, backgroundColor: c.surface, borderColor: error ? c.lowText : c.separator },
     multiline && { minHeight: 88, textAlignVertical: 'top' as const },
   ];
   const a11y = error ? `${label}. ${error}` : label;
@@ -44,7 +49,7 @@ export function Field({ label, value, onChangeText, placeholder, suffix, error, 
                 ...StyleSheet.flatten(inputStyle),
                 fontFamily,
                 fontSize: type.body.fontSize,
-                border: error ? `2px solid ${c.lowText}` : '2px solid transparent',
+                border: `1px solid ${error ? c.lowText : c.separator}`,
                 boxSizing: 'border-box',
                 width: '100%',
                 colorScheme: 'light dark',
@@ -59,7 +64,11 @@ export function Field({ label, value, onChangeText, placeholder, suffix, error, 
               placeholderTextColor={c.textSecondary}
               keyboardType={keyboardType}
               multiline={multiline}
-              style={[inputStyle, { flex: 1, minWidth: 0, width: '100%' }]}
+              autoFocus={autoFocus}
+              autoCorrect={!code && !ltr}
+              autoCapitalize={code ? 'characters' : ltr ? 'none' : undefined}
+              autoComplete={ltr ? 'email' : code && keyboardType === 'number-pad' ? 'one-time-code' : undefined}
+              style={[inputStyle, { flex: 1, minWidth: 0, width: '100%' }, ltr && styles.ltr, code && styles.code]}
             />
           )}
         {suffix ? (
@@ -78,6 +87,21 @@ export function Field({ label, value, onChangeText, placeholder, suffix, error, 
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/** One of a few large options, for a choice that shapes everything after it. */
+export function Choice({ title, text, selected, onPress }: { title: string; text: string; selected: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={`${title}. ${text}`} onPress={onPress}
+      style={[styles.choice, { backgroundColor: c.surface, borderColor: selected ? c.action : c.surface }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="title2">{title}</Text>
+        <Text tone="secondary">{text}</Text>
+      </View>
+      <View style={{ width: 26 }}>{selected ? <Icon name="check" size={26} color={c.actionText} /> : null}</View>
+    </Pressable>
   );
 }
 
@@ -103,14 +127,17 @@ const styles = StyleSheet.create({
   wrap: { gap: space.xs },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 },
   input: {
-    minHeight: touch.min,
-    borderRadius: radius.sm,
+    minHeight: 48,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
     fontSize: type.body.fontSize,
-    borderWidth: 2,
+    borderWidth: 1,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: radius.pill, minHeight: touch.min },
+  ltr: { writingDirection: 'ltr', textAlign: 'left' },
+  code: { writingDirection: 'ltr', textAlign: 'center', fontSize: 34, letterSpacing: 6, minHeight: 72, fontWeight: '600' },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: space.lg, padding: 22, borderRadius: radius.lg, borderWidth: 2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: 24, minHeight: touch.min },
 });

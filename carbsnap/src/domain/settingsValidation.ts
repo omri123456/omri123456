@@ -37,15 +37,17 @@ export function validateIcrSchedule(schedule: IcrScheduleEntry[]): string | null
   return null;
 }
 
-export function validateSettings(s: PatientSettings): SettingsErrors {
+/** Ratios are needed only when the app calculates. Otherwise the person's own pump or plan holds them. */
+export function validateSettings(s: PatientSettings, needRatios = true): SettingsErrors {
   const errors: SettingsErrors = {};
+  if (s.maxDose != null && !inRange(s.maxDose, RANGES.maxDose)) errors.maxDose = `מינון מרבי צריך להיות בין ${RANGES.maxDose.min} ל-${RANGES.maxDose.max} יחידות`;
+  if (!needRatios) return errors;
   const icr = validateIcrSchedule(s.icrSchedule);
   if (icr) errors.icrSchedule = icr;
   if (!inRange(s.isf, RANGES.isf)) errors.isf = `פקטור רגישות צריך להיות בין ${RANGES.isf.min} ל-${RANGES.isf.max} mg/dL ליחידה`;
   if (!inRange(s.targetBg, RANGES.targetBg)) errors.targetBg = `ערך יעד צריך להיות בין ${RANGES.targetBg.min} ל-${RANGES.targetBg.max} mg/dL`;
   if (!inRange(s.insulinDurationHours, RANGES.insulinDurationHours))
     errors.insulinDurationHours = `משך פעולה צריך להיות בין ${RANGES.insulinDurationHours.min} ל-${RANGES.insulinDurationHours.max} שעות`;
-  if (s.maxDose != null && !inRange(s.maxDose, RANGES.maxDose)) errors.maxDose = `מינון מרבי צריך להיות בין ${RANGES.maxDose.min} ל-${RANGES.maxDose.max} יחידות`;
   return errors;
 }
 

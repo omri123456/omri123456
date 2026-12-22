@@ -11,6 +11,7 @@ import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { ChildDose } from '../dose/ChildDose';
 import { LowAlert } from '../dose/LowAlert';
+import { MealHero } from '../meal/MealHero';
 import { mealTitle } from '../meal/mealView';
 
 /** One big thing on the screen: take a photo, wait, inject, or done. */
@@ -25,27 +26,26 @@ export function ChildHome() {
 
   if (!meal) {
     return (
-      <View style={{ gap: space.lg }}>
+      <View style={{ gap: space.xl }}>
         {isLow(fresh?.mgdl ?? null) ? <LowAlert mgdl={fresh!.mgdl} unit={state.settings!.glucoseUnit} /> : null}
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.xl, gap: space.xl, alignItems: 'stretch' }}>
-          <View style={{ alignItems: 'center' }}>
-            <View style={{ width: 200, height: 200, borderRadius: 100, borderWidth: 15, borderColor: c.surfaceAlt }} />
-          </View>
-          <Text variant="title" align="center">מה אוכלים?</Text>
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.xl, paddingVertical: 40, gap: space.xxl }}>
+          <View style={{ alignItems: 'center' }}><Plate items={[]} total={0} size={220} bare /></View>
+          <Text variant="hero" align="center">מה אוכלים?</Text>
           <Button large icon="camera" label="צילום הצלחת" onPress={() => router.push('/capture')} />
         </View>
       </View>
     );
   }
+  const approved = doseStatus(meal, new Date()) === 'approved';
+  const line = <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />;
   return (
-    <View style={{ gap: space.lg }}>
+    <View style={{ gap: space.xl }}>
       <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.xl, gap: space.xl }}>
-        <View style={{ alignItems: 'center', gap: space.md }}>
-          <Plate items={meal.items} total={meal.totalCarbs} photoUri={meal.photoUri} size={176} label={`${Math.round(meal.totalCarbs)} גרם פחמימות`} />
-          <Text variant="headline" align="center">{mealTitle(meal)}</Text>
-          <Text variant="subhead" tone="secondary" align="center" numeric>בין {Math.round(meal.carbsLow)} ל-{Math.round(meal.carbsHigh)} גרם</Text>
-        </View>
-        <ChildDose meal={meal} />
+        <Text variant="title2" align="center">{mealTitle(meal)}</Text>
+        {/* Once there is an amount it comes first: it is what the child opened the app for. */}
+        {approved ? <><ChildDose meal={meal} />{line}</> : null}
+        <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={200} />
+        {approved ? null : <>{line}<ChildDose meal={meal} /></>}
       </View>
       <Button kind="secondary" large icon="camera" label="עוד אוכל" onPress={() => router.push('/capture')} />
     </View>

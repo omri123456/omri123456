@@ -1,3 +1,4 @@
+jest.mock('../src/cloud/api', () => ({ authHeader: async () => ({}) }));
 import raw from '../src/data/tzameret.json';
 import { fromTzameret, type TzameretRow } from '../src/domain/foodSearch';
 import { toRecognized } from '../src/features/recognize/recognize';

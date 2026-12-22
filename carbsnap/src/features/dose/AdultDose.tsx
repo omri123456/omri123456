@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { approveDose, calculateDose, checkTypedDose, doseStatus, givenUnits, lastInsulin, markGiven, type DoseBlock } from '../../domain/dose';
+import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../../domain/bolus/featureFlags';
+import { calculateDose, checkTypedDose, doseStatus, givenUnits, lastInsulin, type DoseBlock } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { formatDuration, readingNear } from '../../domain/glucoseCurve';
 import type { Meal } from '../../domain/types';
@@ -11,6 +12,7 @@ import { Button } from '../../ui/Button';
 import { Chip, Field } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { Text } from '../../ui/Text';
+import { UnitsInput } from '../../ui/UnitsInput';
 import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { timeLabel } from '../meal/mealView';
@@ -39,7 +41,9 @@ function Line({ label, value }: { label: string; value: string }) {
 /** For a parent (approves, the child then marks it as given) or an adult patient (logs their own dose). */
 export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   const c = useColors();
-  const { state, saveMeal } = useStore();
+  const { state, approve, revoke, given } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const settings = state.settings!;
   const unit = settings.glucoseUnit;
   const now = new Date();
@@ -47,7 +51,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   const known = fresh?.mgdl ?? meal.bgBefore;
   const [bgText, setBgText] = useState(known == null ? '' : formatGlucose(known, unit));
   const [notLow, setNotLow] = useState(false);
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(!CALC);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
@@ -72,13 +76,14 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   const last = lastInsulin(state.meals, now, meal.id);
   const calculated = calc.status === 'ok' ? calc.units : null;
 
-  const accept = (units: number) => {
-    const withBg = bg == null ? meal : { ...meal, bgBefore: bg };
-    const approved = approveDose(withBg, units, calculated, new Date());
-    saveMeal(self ? markGiven(approved, new Date(), bg) : approved);
-    setTyping(false);
+  const wait = async (work: Promise<string | null>) => {
+    setBusy(true);
+    setProblem(null);
+    setProblem(await work);
+    setBusy(false);
     setConfirming(null);
   };
+  const accept = (units: number) => wait(approve(meal, units, calculated, bg, self));
   const submitTyped = () => {
     const r = checkTypedDose(typed, settings);
     if ('error' in r) return setError(r.error);
@@ -87,24 +92,52 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
     accept(r.units);
   };
 
+  const trouble = problem ? <Text variant="subhead" tone="low" align="center" accessibilityLiveRegion="polite">{problem}</Text> : null;
+
   if (status === 'approved') {
     return (
-      <View style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
-          <Text variant="hero" numeric>{meal.dose!.units}</Text>
-          <Text variant="headline" tone="secondary" style={{ paddingBottom: 6 }}>יח׳ אושרו ב-{timeLabel(meal.dose!.approvedAt)}</Text>
+      <View style={{ gap: space.lg, alignItems: 'center' }}>
+        <View>
+          <Text variant="display" numeric align="center">{meal.dose!.units}</Text>
+          <Text variant="headline" align="center">יחידות אושרו ב-{timeLabel(meal.dose!.approvedAt)}</Text>
+          <Text tone="secondary" align="center">עוד לא סומן שהאינסולין הוזרק.</Text>
         </View>
-        <Text tone="secondary">עוד לא סומן שהאינסולין הוזרק.</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          <Button kind="secondary" label="כבר הוזרק" onPress={() => saveMeal(markGiven(meal, new Date(), fresh?.mgdl ?? null))} />
-          <Button kind="plain" label="ביטול האישור" onPress={() => saveMeal({ ...meal, dose: null })} />
+        {trouble}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.xl }}>
+          <Button kind="secondary" label="כבר הוזרק" disabled={busy} onPress={() => given(meal, fresh?.mgdl ?? null)} />
+          <Button kind="plain" label="ביטול האישור" disabled={busy} onPress={() => wait(revoke(meal))} />
         </View>
+      </View>
+    );
+  }
+
+  if (!CALC) {
+    const n = Number(typed.trim().replace(',', '.'));
+    const amount = typed.trim() === '' || !Number.isFinite(n) ? null : n;
+    return (
+      <View style={{ gap: space.xl }}>
+        {low != null ? <LowAlert mgdl={low} unit={unit} /> : (
+          <View style={{ gap: space.md }}>
+            <UnitsInput value={typed} onChange={(v) => { setTyped(v); setConfirming(null); setError(null); }} step={settings.doseStep ?? 0.5} max={settings.maxDose ?? 30} error={error} />
+            <Text variant="subhead" tone="secondary" align="center">{settings.deliveryMethod === 'pump' ? `מזינים ${Math.round(meal.totalCarbs)} גרם במשאבה, ורושמים כאן את הכמות שהיא חישבה.` : 'לפי היחס או המחשבון שקיבלתם מהצוות המטפל.'}</Text>
+          </View>
+        )}
+        <Field label="סוכר עכשיו (לא חובה)" suffix={unit} keyboardType="decimal-pad" value={bgText} onChangeText={setBgText} error={badBg ? WHY.bad_bg : null} />
+        {low != null ? null : (
+          <View style={{ gap: space.md }}>
+            {confirming != null ? <Text variant="headline" tone="low" align="center">{confirming} יחידות זו כמות גבוהה. ללחוץ שוב רק אם היא נכונה.</Text> : null}
+            {trouble}
+            <Button haptic large disabled={busy || amount == null || badBg} onPress={submitTyped}
+              label={busy ? 'שולחים…' : confirming != null ? `כן, ${confirming} יח׳` : amount == null ? (self ? 'רישום הכמות' : 'אישור הכמות') : amount === 0 ? 'אישור בלי אינסולין' : self ? `הזרקתי ${amount} יח׳` : `אישור ${amount} יח׳`} />
+          </View>
+        )}
       </View>
     );
   }
 
   return (
     <View style={{ gap: space.md }}>
+      {trouble}
       {low != null ? <LowAlert mgdl={low} unit={unit} /> : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, flexWrap: 'wrap' }}>
@@ -143,7 +176,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
         <Text tone="secondary">{WHY[calc.reason]}</Text>
       ) : null}
 
-      {last && last.minutesAgo < settings.insulinDurationHours * 60 ? (
+      {last && last.minutesAgo < (settings.insulinDurationHours || 4) * 60 ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <Icon name="clock" size={18} color={c.textSecondary} />
           <Text variant="subhead" numeric style={{ flex: 1 }}>האינסולין הקודם: {last.units} יח׳, {last.minutesAgo < 1 ? 'ממש עכשיו' : `לפני ${formatDuration(last.minutesAgo)}`}</Text>

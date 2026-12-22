@@ -1,7 +1,7 @@
 import { Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { photoSource } from '../demo/photos';
 import type { MealItem } from '../domain/types';
+import { usePhoto } from './Photo';
 import { Text } from './Text';
 import { useColors } from './theme';
 
@@ -14,18 +14,19 @@ export function carbShares(items: Pick<MealItem, 'id' | 'grams' | 'carbsPer100g'
 
 /**
  * Signature element: the meal as a plate. The rim is divided by how many carbs each food brings,
- * and the number in the middle is the total. A photo fills the plate when there is one.
+ * and the number in the middle is the total. When there is a photo it fills the plate, clear of any text, and the
+ * number stands next to it instead. `bare` leaves the number out.
  */
-export function Plate({ items, total, size, photoUri, label }: { items: MealItem[]; total: number; size: number; photoUri?: string; label?: string }) {
+export function Plate({ items, total, size, photoUri, label, bare }: { items: MealItem[]; total: number; size: number; photoUri?: string; label?: string; bare?: boolean }) {
   const c = useColors();
   const steps = [c.carb1, c.carb2, c.carb3, c.carb4];
-  const rim = Math.max(5, size * 0.075);
+  const rim = Math.max(4, size * (size > 300 ? 0.045 : 0.06));
   const r = (size - rim) / 2;
   const len = 2 * Math.PI * r;
   const shares = carbShares(items);
   const gap = shares.length > 1 ? rim * 0.45 : 0;
-  const src = photoSource(photoUri);
-  const inner = size - rim * 2 - size * 0.06;
+  const src = usePhoto(photoUri);
+  const inner = size - rim * 2 - Math.max(5, size * 0.035);
   const numSize = size * (total >= 100 ? 0.29 : 0.35);
   let offset = 0;
   return (
@@ -44,13 +45,14 @@ export function Plate({ items, total, size, photoUri, label }: { items: MealItem
       {src ? (
         <View style={{ position: 'absolute', width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden' }}>
           <Image source={src} style={{ width: inner, height: inner }} resizeMode="cover" accessibilityIgnoresInvertColors />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
         </View>
+      ) : bare ? (
+        <View style={{ position: 'absolute', width: inner, height: inner, borderRadius: inner / 2, backgroundColor: c.surfaceAlt, opacity: 0.5 }} />
       ) : null}
-      <Text numeric align="center" style={{ fontSize: numSize, lineHeight: numSize * 1.08, fontWeight: '600', letterSpacing: -numSize * 0.02, color: src ? '#FFFFFF' : c.text }} maxFontSizeMultiplier={1.2}>
+      {src || bare ? null : <><Text numeric align="center" style={{ fontSize: numSize, lineHeight: numSize * 1.08, fontWeight: '600', letterSpacing: -numSize * 0.02, color: c.text }} maxFontSizeMultiplier={1.2}>
         {Math.round(total)}
       </Text>
-      {size >= 120 ? <Text variant="footnote" align="center" style={{ color: src ? '#FFFFFF' : c.textSecondary }}>גרם פחמימות</Text> : null}
+      {size >= 120 ? <Text variant="footnote" align="center" tone="secondary">גרם פחמימות</Text> : null}</>}
     </View>
   );
 }

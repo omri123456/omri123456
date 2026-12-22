@@ -13,10 +13,12 @@ interface Props {
   disabled?: boolean;
   large?: boolean;
   haptic?: boolean;
+  /** Centres a plain button; the others fill the width already. */
+  center?: boolean;
   accessibilityHint?: string;
 }
 
-export function Button({ label, onPress, kind = 'primary', icon, disabled, large, haptic, accessibilityHint }: Props) {
+export function Button({ label, onPress, kind = 'primary', icon, disabled, large, haptic, center, accessibilityHint }: Props) {
   const c = useColors();
   const bg = kind === 'primary' ? c.action : kind === 'secondary' ? c.surfaceAlt : 'transparent';
   const fg = kind === 'primary' ? c.onAction : c.actionText;
@@ -33,13 +35,14 @@ export function Button({ label, onPress, kind = 'primary', icon, disabled, large
       }}
       style={({ pressed }) => [
         styles.base,
-        { backgroundColor: bg, minHeight: large ? touch.kid : touch.min, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+        { backgroundColor: bg, minHeight: large ? 58 : touch.min, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
         kind === 'plain' && styles.plain,
+        center && { alignSelf: 'center' },
       ]}
     >
       <View style={styles.row}>
         {icon ? <Icon name={icon} size={20} color={fg} /> : null}
-        <Text variant="headline" style={{ color: fg }} align="center">
+        <Text variant={kind === 'plain' ? 'body' : 'headline'} style={{ color: fg }} align="center">
           {label}
         </Text>
       </View>
@@ -48,7 +51,7 @@ export function Button({ label, onPress, kind = 'primary', icon, disabled, large
 }
 
 const styles = StyleSheet.create({
-  base: { borderRadius: radius.md, paddingHorizontal: space.lg, justifyContent: 'center' },
-  plain: { paddingHorizontal: space.sm, alignSelf: 'flex-start' },
+  base: { borderRadius: radius.pill, paddingHorizontal: 22, justifyContent: 'center' },
+  plain: { paddingHorizontal: 0, alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
 });
