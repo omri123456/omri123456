@@ -38,16 +38,17 @@ export function ChildHome() {
       </View>
     );
   }
-  const approved = doseStatus(meal, new Date()) === 'approved';
+  const first = low != null || doseStatus(meal, now) === 'approved';
   const line = <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />;
   return (
     <View style={{ gap: space.xl }}>
+      {low != null && givenUnits(meal) != null ? <LowAlert mgdl={low} unit={state.settings!.glucoseUnit} /> : null}
       <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.xl, gap: space.xl }}>
         <Text variant="title2" align="center">{mealTitle(meal)}</Text>
-        {/* Once there is an amount it comes first: it is what the child opened the app for. */}
-        {approved ? <><ChildDose meal={meal} />{line}</> : null}
+        {/* An amount or a low comes before the food: it is what the child must see. */}
+        {first ? <><ChildDose meal={meal} />{line}</> : null}
         <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={200} />
-        {approved ? null : <>{line}<ChildDose meal={meal} /></>}
+        {first ? null : <>{line}<ChildDose meal={meal} /></>}
       </View>
       <Button kind="secondary" large icon="camera" label="עוד אוכל" onPress={() => router.push('/capture')} />
     </View>

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { SOURCE_LABEL_HE } from '../../data/catalog';
 import { TAG_LABELS_HE } from '../../domain/clinicExport';
 import { givenUnits } from '../../domain/dose';
-import { mealLoop } from '../../domain/mealLoop';
+import { currentLow, mealLoop } from '../../domain/mealLoop';
 import { formatDuration } from '../../domain/glucoseCurve';
 import { formatGlucose } from '../../domain/units';
 import { MealHero } from '../../features/meal/MealHero';
@@ -19,6 +19,7 @@ import { lateText, loggedBy, loopText } from '../../features/loop/loopText';
 import { MealAction, mealNeedsAdult } from '../../features/loop/MealAction';
 import { useLoopContext } from '../../features/loop/useLoop';
 import { ChildDose } from '../../features/dose/ChildDose';
+import { LowAlert } from '../../features/dose/LowAlert';
 import { PlateLegend } from '../../ui/Plate';
 import { ResponseChart } from '../../ui/ResponseChart';
 import { Text } from '../../ui/Text';
@@ -61,28 +62,36 @@ export default function MealScreen() {
   const child = state.profile?.displayName?.trim() || 'הילד/ה';
   const words = loopText(loop, { name: child, self: audience === 'adult' }, unit);
   const late = lateText(loop);
+  const standing = currentLow(state.meals, state.readings, ctx.now);
+  // An old meal in the diary is not the place for it.
+  const low = loop.insulin.state === 'given' || loop.insulin.state === 'unlogged' ? null : standing;
   const by = loggedBy(meal, state.members, state.link?.userId, child);
   const showGlucose = state.profile?.showGlucose !== false;
   const pts = mealCurve(meal, state.readings);
   const stats = mealStats(meal, state.readings);
   const date = new Date(meal.eatenAt).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
 
+  const line = <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />;
+  const action = audience === 'child' ? <ChildDose meal={meal} /> : (
+    <View style={{ gap: space.xl }}>
+      <View style={{ gap: 4 }}>
+        <Text variant="title" align="center" accessibilityRole="header">{words.title}</Text>
+        {[words.text, by, late].filter(Boolean).map((t) => <Text key={t} tone="secondary" align="center" numeric>{t}</Text>)}
+      </View>
+      {low != null && loop.insulin.state === 'ask' ? <LowAlert mgdl={low} unit={unit} /> : null}
+      <LoopSteps meal={meal} loop={loop} unit={unit} />
+      {mealNeedsAdult(loop, meal) ? <MealAction meal={meal} loop={loop} self={audience === 'adult'} /> : null}
+    </View>
+  );
+
   return (
     <Screen overline={`${slotLabel(meal.eatenAt)}, ${date}, ${timeLabel(meal.eatenAt)}`} title={mealTitle(meal)} trailing={<Button kind="plain" icon="back" label="חזרה" onPress={back} />}>
           <View style={[styles.card, { backgroundColor: c.surface }]}>
+            {/* A low comes before the food: it is the first thing to read. */}
+            {low != null ? <>{action}{line}</> : null}
             <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={280} />
             <PlateLegend items={meal.items} names={(i) => shortName(i.nameHe)} />
-            <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />
-            {audience === 'child' ? <ChildDose meal={meal} /> : (
-              <View style={{ gap: space.xl }}>
-                <View style={{ gap: 4 }}>
-                  <Text variant="title" align="center" accessibilityRole="header">{words.title}</Text>
-                  {[words.text, by, late].filter(Boolean).map((t) => <Text key={t} tone="secondary" align="center" numeric>{t}</Text>)}
-                </View>
-                <LoopSteps meal={meal} loop={loop} unit={unit} />
-                {mealNeedsAdult(loop, meal) ? <MealAction meal={meal} loop={loop} self={audience === 'adult'} /> : null}
-              </View>
-            )}
+            {low != null ? null : <>{line}{action}</>}
           </View>
 
           {showGlucose && pts.length > 0 ? (

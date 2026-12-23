@@ -70,7 +70,8 @@ export function ParentHome({ self }: { self: boolean }) {
       ) : approving ? (
         <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xxl }}>
           {details}
-          <View style={wide ? { flexDirection: 'row', gap: 56 } : { gap: space.xxl }}>
+          {/* A low comes before the food: it is the first thing to read. */}
+          <View style={wide ? { flexDirection: 'row', gap: 56 } : { flexDirection: low != null ? 'column-reverse' : 'column', gap: space.xxl }}>
             <View style={{ flex: wide ? 1 : undefined, gap: space.xl }}>
               <MealHero items={focus.meal.items} total={focus.meal.totalCarbs} low={focus.meal.carbsLow} high={focus.meal.carbsHigh} photoUri={focus.meal.photoUri} size={wide ? 300 : 240} />
               <View style={{ gap: space.sm }}>

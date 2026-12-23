@@ -18,6 +18,8 @@ export const AFTER_UNTIL_MIN = 240;
 /** Fat and protein keep raising glucose three to five hours after the meal (Smart et al., Diabetes Care 2013). */
 export const LATE_FROM_MIN = 180;
 export const LATE_UNTIL_MIN = 300;
+/** After this long it is time to measure again. */
+const LOW_STANDS_MIN = 15;
 
 export type InsulinStep =
   | { state: 'given'; units: number; at: string }
@@ -113,12 +115,19 @@ export function logAfter(meal: Meal, mgdl: number, at: Date): Meal {
   return { ...meal, bgAfter2h: mgdl, bgAfterAt: at.toISOString() };
 }
 
-/** A low that needs attention now: from the sensor, or typed in after a meal. Fifteen minutes later it is time to measure again. */
+/**
+ * A low that needs attention now, whichever meal it was written with: nothing may be approved while it stands. The
+ * sensor and typed values are looked at apart, because sensors lag: a higher sensor value does not cancel a typed low,
+ * only a newer typed value or fifteen minutes do.
+ */
 export function currentLow(meals: Meal[], readings: GlucoseReading[], now: Date): number | null {
-  const isNow = (at: string) => { const min = (now.getTime() - new Date(at).getTime()) / 60000; return min >= 0 && min <= 15; };
-  const seen = [
-    ...readings.map((r) => ({ at: r.at, mgdl: r.mgdl })),
-    ...meals.flatMap((m) => (m.bgAfter2h != null && m.bgAfterAt ? [{ at: m.bgAfterAt, mgdl: m.bgAfter2h }] : [])),
-  ].filter((r) => isNow(r.at)).sort((a, b) => b.at.localeCompare(a.at));
-  return seen.length && isLow(seen[0].mgdl) ? seen[0].mgdl : null;
+  const newest = (xs: { at: string; mgdl: number }[]) => xs
+    .filter((r) => { const min = minutesSince(r.at, now); return min >= -1 && min <= LOW_STANDS_MIN; })
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  const typed = newest(meals.flatMap((m) => [
+    // Approving stores the glucose that was checked then, so that is when it was measured.
+    ...(m.bgBefore != null ? [{ at: m.dose?.approvedAt ?? m.eatenAt, mgdl: m.bgBefore }] : []),
+    ...(m.bgAfter2h != null && m.bgAfterAt ? [{ at: m.bgAfterAt, mgdl: m.bgAfter2h }] : []),
+  ]));
+  return newest([typed, newest(readings)].filter((r) => r != null && isLow(r.mgdl)))?.mgdl ?? null;
 }

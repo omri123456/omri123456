@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { DOSE_VALID_MIN, doseStatus, givenUnits, knownBg } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { readingNear } from '../../domain/glucoseCurve';
+import { currentLow } from '../../domain/mealLoop';
 import type { Meal } from '../../domain/types';
 import { mealKey } from '../../cloud/rows';
 import { useIsFresh, useStore } from '../../store/store';
@@ -33,7 +34,8 @@ export function ChildDose({ meal }: { meal: Meal }) {
       </View>
     );
   }
-  if (isLow(bg)) return <LowAlert mgdl={bg!} unit={state.settings!.glucoseUnit} />;
+  const low = isLow(bg) ? bg : currentLow(state.meals, state.readings, now);
+  if (low != null) return <LowAlert mgdl={low} unit={state.settings!.glucoseUnit} />;
   if (status === 'waiting') {
     // Too late to approve: someone may already have injected, so this is for the parents to sort out.
     const late = now.getTime() - new Date(meal.eatenAt).getTime() >= DOSE_VALID_MIN * 60000;

@@ -75,8 +75,18 @@ describe('a low right now', () => {
     expect(currentLow([typed(20)], [], now)).toBeNull();
     expect(currentLow([], [cgm(3, 62)], now)).toBe(62);
   });
-  it('goes by the newest value', () => {
-    expect(currentLow([meal(130, { bgAfter2h: 64, bgAfterAt: ago(10) })], [cgm(1, 95)], now)).toBeNull();
+  it('counts a value typed with a meal, so that another waiting meal cannot be approved', () => {
+    expect(currentLow([meal(1, { bgBefore: 62 }), meal(20, { bgBefore: 130 })], [cgm(0, 142)], now)).toBe(62);
+    expect(currentLow([meal(16, { bgBefore: 62 })], [], now)).toBeNull();
+  });
+  it('keeps a typed low while the sensor lags, until a newer typed value', () => {
+    expect(currentLow([meal(130, { bgAfter2h: 64, bgAfterAt: ago(10) })], [cgm(1, 95)], now)).toBe(64);
+    const low = meal(10, { bgBefore: 62 });
+    const checked = meal(30, { bgBefore: 110, dose: { units: 2, calculated: null, carbs: 40, approvedAt: ago(1) } });
+    expect(currentLow([low, checked], [], now)).toBeNull();
+    expect(currentLow([low, checked], [cgm(0, 65)], now)).toBe(65);
+  });
+  it('sees a low from the sensor or typed, whichever is there', () => {
     expect(currentLow([meal(130, { bgAfter2h: 64, bgAfterAt: ago(1) })], [cgm(6, 95)], now)).toBe(64);
   });
 });

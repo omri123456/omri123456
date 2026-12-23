@@ -4,6 +4,7 @@ import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../../domain/bolus/featureF
 import { calculateDose, checkTypedDose, doseStatus, givenUnits, lastInsulin, type DoseBlock, knownBg } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { formatDuration, readingNear } from '../../domain/glucoseCurve';
+import { currentLow, logPast } from '../../domain/mealLoop';
 import type { Meal } from '../../domain/types';
 import { formatGlucose, parseGlucose } from '../../domain/units';
 import { useStore } from '../../store/store';
@@ -41,14 +42,16 @@ function Line({ label, value }: { label: string; value: string }) {
 /** For a parent (approves, the child then marks it as given) or an adult patient (logs their own dose). */
 export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   const c = useColors();
-  const { state, approve, revoke, given } = useStore();
+  const { state, approve, revoke, given, saveMeal } = useStore();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const settings = state.settings!;
   const unit = settings.glucoseUnit;
   const now = new Date();
   const fresh = readingNear(state.readings, now, 15);
-  const known = knownBg(meal, fresh?.mgdl ?? null, now);
+  // A low written with another meal counts here too. MealAction starts this afresh when a new one appears.
+  const standing = currentLow(state.meals, state.readings, now);
+  const known = standing ?? knownBg(meal, fresh?.mgdl ?? null, now);
   const [bgText, setBgText] = useState(known == null ? '' : formatGlucose(known, unit));
   const [notLow, setNotLow] = useState(false);
   const [typing, setTyping] = useState(!CALC);
@@ -72,7 +75,9 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   const bg = parseGlucose(bgText, unit);
   const badBg = bgText.trim() !== '' && bg == null;
   const calc = badBg ? ({ status: 'blocked', reason: 'bad_bg' } as const) : calculateDose({ meal, meals: state.meals, settings, bg, confirmedNotLow: notLow, now });
-  const low = isLow(bg) ? bg : isLow(fresh?.mgdl ?? null) ? fresh!.mgdl : null;
+  // Only a new, higher value clears a typed low. Emptying the field does not.
+  const low = isLow(bg) ? bg : isLow(fresh?.mgdl ?? null) ? fresh!.mgdl : bg == null ? standing : null;
+  const again = low != null ? <Text variant="subhead" tone="secondary">אחרי שמטפלים ובודקים שוב, מעדכנים כאן את הערך.</Text> : null;
   const last = lastInsulin(state.meals, now, meal.id);
   const calculated = calc.status === 'ok' ? calc.units : null;
 
@@ -105,6 +110,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   if (status === 'approved') {
     return (
       <View style={{ gap: space.lg, alignItems: 'center' }}>
+        {standing != null ? <View style={{ alignSelf: 'stretch' }}><LowAlert mgdl={standing} unit={unit} /></View> : null}
         <View>
           <Text variant="display" numeric align="center">{meal.dose!.units}</Text>
           <Text variant="headline" align="center">יחידות אושרו ב-{timeLabel(meal.dose!.approvedAt)}</Text>
@@ -112,7 +118,9 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
         </View>
         {trouble}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.xl }}>
-          <Button kind="secondary" label="כבר הוזרק" disabled={busy} onPress={() => given(meal, fresh?.mgdl ?? null)} />
+          <Button kind="secondary" label="כבר הוזרק" disabled={busy} 
+            // Already injected is a fact to keep, also when glucose is low by now.
+            onPress={() => (standing != null ? saveMeal(logPast(meal, meal.dose!.units, new Date())) : given(meal, fresh?.mgdl ?? null))} />
           <Button kind="plain" label="ביטול האישור" disabled={busy} onPress={() => wait(revoke(meal))} />
         </View>
       </View>
@@ -131,6 +139,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
           </View>
         )}
         <Field label="סוכר עכשיו (לא חובה)" suffix={unit} keyboardType="decimal-pad" value={bgText} onChangeText={setBgText} error={badBg ? WHY.bad_bg : null} />
+        {again}
         {low != null ? null : (
           <View style={{ gap: space.md }}>
             {previous}
@@ -153,6 +162,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
         <Field compact label="סוכר עכשיו (לא חובה)" suffix={unit} keyboardType="decimal-pad" value={bgText} onChangeText={setBgText} />
         {bgText.trim() === '' ? <Chip label="הסוכר לא נמוך" selected={notLow} onPress={() => setNotLow(!notLow)} /> : null}
       </View>
+      {again}
 
       {low != null ? null : calc.status === 'ok' ? (
         <View style={{ gap: space.md }}>
