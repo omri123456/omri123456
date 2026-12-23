@@ -6,24 +6,27 @@ import type { CatalogFood } from './foodSearch';
  *  2. For each food, pick the matching row out of candidates found in Tzameret, or none.
  * Shared by the recognition server and the Claude page. Only the way of asking the model differs.
  */
-const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+export const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const str = { type: 'string' };
 const num = { type: 'number' };
 
+/** Foods with their weights, as the model describes them. */
+export const ITEMS_SCHEMA = {
+  type: 'array',
+  items: obj({
+    name_he: str,
+    name_en: str,
+    search_he: { type: 'array', items: str, description: '2-4 short Hebrew database queries, 1-3 words each, most specific first' },
+    grams: { ...num, description: 'Best estimate of the edible weight as served' },
+    grams_low: num,
+    grams_high: num,
+    confidence: { ...num, description: '0 to 1: how sure you are about both the food and the weight' },
+  }),
+};
+
 export const SEE_SCHEMA = obj({
   title_he: { ...str, description: 'Short Hebrew name for the whole meal, e.g. "שניצל עם אורז". Empty if there is no food.' },
-  items: {
-    type: 'array',
-    items: obj({
-      name_he: str,
-      name_en: str,
-      search_he: { type: 'array', items: str, description: '2-4 short Hebrew database queries, 1-3 words each, most specific first' },
-      grams: { ...num, description: 'Best estimate of the edible weight as served' },
-      grams_low: num,
-      grams_high: num,
-      confidence: { ...num, description: '0 to 1: how sure you are about both the food and the weight' },
-    }),
-  },
+  items: ITEMS_SCHEMA,
   question_he: { ...str, description: 'One short Hebrew question whose answer would change the carbs most. Empty if none.' },
 });
 
@@ -86,21 +89,26 @@ export function cleanItems(items: unknown): SeenItem[] {
     });
 }
 
-export function candidatesFor(item: SeenItem, find: FindFoods, limit = 24): CatalogFood[] {
+export function candidatesFor(item: SeenItem, find: FindFoods, limit = 30): CatalogFood[] {
+  const lists = [item.name, ...item.search, item.nameEn].map((q) => {
+    // A query that finds nothing is tried again without its last words: "pasta in cream sauce" still leads to pasta.
+    const words = q.trim().split(/\s+/);
+    for (let n = words.length; n > 0; n--) {
+      const hits = find(words.slice(0, n).join(' '));
+      if (hits.length) return hits;
+    }
+    return [];
+  });
+  // In turns, so that a long list for one query never hides the best answers of the next.
   const out = new Map<string, CatalogFood>();
-  for (const q of [item.name, ...item.search, item.nameEn]) for (const f of find(q)) if (out.size < limit) out.set(f.id, f);
+  for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i] && out.size < limit) out.set(l[i].id, l[i]);
   return [...out.values()];
 }
 
-/** Throws when the first answer is not a plate at all: a broken answer must never look like an empty plate. */
-export async function recognizeWith(ask: Ask, find: FindFoods): Promise<Recognition> {
-  const seen = (await ask({ system: SEE_PROMPT, text: 'What food is here, and how much of each?', schema: SEE_SCHEMA, image: true })) as Record<string, unknown> | null;
-  if (!seen || !Array.isArray(seen.items)) throw new Error('no_answer');
-  const items = cleanItems(seen.items);
-  if (seen.items.length && !items.length) throw new Error('no_answer');
+/** Finds the database row of each food. A food without one keeps `foodId: null`. */
+export async function matchFoods(ask: Ask, find: FindFoods, items: SeenItem[]): Promise<RecognizedItem[]> {
   const candidates = items.map((i) => candidatesFor(i, find));
   const chosen: (string | null)[] = items.map(() => null);
-
   if (candidates.some((c) => c.length)) {
     const list = items.map((it, i) => ({
       item: i,
@@ -114,9 +122,22 @@ export async function recognizeWith(ask: Ask, find: FindFoods): Promise<Recognit
       if (p && candidates[p.item]?.some((f) => f.id === p.food_id)) chosen[p.item] = p.food_id;
     }
   }
+  return items.map(({ search, nameEn, ...it }, i) => ({ ...it, foodId: chosen[i] }));
+}
+
+/**
+ * `note` is what the person wrote with the photo ("the chips were fried in olive oil").
+ * Throws when the first answer is not a plate at all: a broken answer must never look like an empty plate.
+ */
+export async function recognizeWith(ask: Ask, find: FindFoods, note = ''): Promise<Recognition> {
+  const text = `What food is here, and how much of each?${note.trim() ? `\n\nThe person who took the photo wrote about the food (trust it over the photo, and add foods it names): ${JSON.stringify(note.trim())}` : ''}`;
+  const seen = (await ask({ system: SEE_PROMPT, text, schema: SEE_SCHEMA, image: true })) as Record<string, unknown> | null;
+  if (!seen || !Array.isArray(seen.items)) throw new Error('no_answer');
+  const items = cleanItems(seen.items);
+  if (seen.items.length && !items.length) throw new Error('no_answer');
   return {
     title: String(seen.title_he ?? '').slice(0, 60),
     question: String(seen.question_he ?? '').slice(0, 200),
-    items: items.map(({ search, nameEn, ...it }, i) => ({ ...it, foodId: chosen[i] })),
+    items: await matchFoods(ask, find, items),
   };
 }

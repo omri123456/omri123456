@@ -3,8 +3,9 @@ import { loadTzameret } from '../../data/catalog';
 import { isHighFat, type CatalogFood } from '../../domain/foodSearch';
 import type { MealItem } from '../../domain/types';
 import { newId } from '../../domain/id';
+import { foodQuestion, type TalkAnswer, type TalkInput } from '../../domain/talk';
 import type { RecognizedItem } from '../../domain/recognition';
-import { CLAUDE_PAGE, pageSample, recognizeOnPage } from './claudePage';
+import { CLAUDE_PAGE, pageSample, recognizeOnPage, talkOnPage } from './claudePage';
 
 export interface Unmatched {
   id: string;
@@ -56,19 +57,27 @@ export function toRecognized(data: { title?: string; question?: string; items: R
       continue;
     }
     items.push({
-      id: newId(), foodId: f.id, nameHe: f.nameHe, carbsPer100g: f.carbsPer100g, grams: i.grams, gramsLow: i.gramsLow, gramsHigh: i.gramsHigh,
+      id: newId(), foodId: f.id, nameHe: f.nameHe, seenAs: i.name, carbsPer100g: f.carbsPer100g, grams: i.grams, gramsLow: i.gramsLow, gramsHigh: i.gramsHigh,
       confidence: i.confidence, highFatOrProtein: isHighFat(f), editedByUser: false, source: 'tzameret',
     });
   }
-  return { title: data.title ?? '', question: data.question ?? '', items, unmatched };
+  return { title: data.title ?? '', question: foodQuestion(data.question), items, unmatched };
 }
 
-export async function recognizeMeal(image: string, signal?: AbortSignal): Promise<Recognized> {
-  if (CLAUDE_PAGE) return toRecognized(await recognizeOnPage(image, signal), await loadTzameret());
-  const r = await fetch('/api/recognize', { signal, method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeader()) }, body: JSON.stringify({ image }) }).catch(() => {
+async function post(path: string, body: object, signal?: AbortSignal) {
+  const r = await fetch(path, { signal, method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeader()) }, body: JSON.stringify(body) }).catch(() => {
     throw new Error('offline');
   });
   const data = await r.json().catch(() => ({ error: 'failed' }));
   if (!r.ok) throw new Error(data.error ?? 'failed');
-  return toRecognized(data, await loadTzameret());
+  return data;
+}
+
+export async function recognizeMeal(image: string, note = '', signal?: AbortSignal): Promise<Recognized> {
+  return toRecognized(CLAUDE_PAGE ? await recognizeOnPage(image, note, signal) : await post('/api/recognize', { image, note }, signal), await loadTzameret());
+}
+
+export async function talkAboutMeal(input: TalkInput, signal?: AbortSignal): Promise<{ answer: TalkAnswer; foods: Recognized }> {
+  const answer: TalkAnswer = CLAUDE_PAGE ? await talkOnPage(input, signal) : await post('/api/talk', input, signal);
+  return { answer, foods: toRecognized(answer, await loadTzameret()) };
 }

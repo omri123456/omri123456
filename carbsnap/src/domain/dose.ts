@@ -152,6 +152,16 @@ export function markGiven(meal: Meal, now: Date, latestBg: number | null = null)
   return { ...meal, mealInsulin: meal.dose!.units, insulinGivenAt: now.toISOString() };
 }
 
+/** A low someone wrote down stays in charge this long, whatever the sensor says: sensors lag behind. */
+const TYPED_LOW_MIN = 15;
+
+/** The glucose to act on for this meal. A fresh low that was typed with the meal beats a higher sensor value. */
+export function knownBg(meal: Pick<Meal, 'bgBefore' | 'eatenAt'>, sensor: number | null, now: Date): number | null {
+  const age = minutesBetween(meal.eatenAt, now);
+  if (isLow(meal.bgBefore) && age <= TYPED_LOW_MIN && !isLow(sensor)) return meal.bgBefore;
+  return sensor ?? meal.bgBefore;
+}
+
 /** The meal the family is handling now: the latest one from the last three hours without logged insulin. */
 export function openMeal(meals: Meal[], now: Date): Meal | null {
   const recent = meals

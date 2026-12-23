@@ -1,112 +1,81 @@
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { router, useNavigation } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { openMeal } from '../../domain/dose';
+import type { Meal } from '../../domain/types';
 import { DemoBanner } from '../../features/demo/DemoBanner';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { pickMealPhoto } from '../../features/meal/photo';
 import { CLAUDE_PAGE } from '../../features/recognize/claudePage';
-import { recognitionAvailable, recognizeErrorText, recognizeMeal, type Recognized } from '../../features/recognize/recognize';
+import { recognitionAvailable, type Recognized } from '../../features/recognize/recognize';
+import { Composer } from '../../features/talk/Composer';
+import { MealTalk, type TalkStart } from '../../features/talk/MealTalk';
 import { newId, useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { Row, Screen } from '../../ui/Layout';
-import { Photo } from '../../ui/Photo';
 import { Text } from '../../ui/Text';
 import { useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 
-/** Step 1: take the photo (or skip). Step 2: review items and save. */
+type Stage = { at: 'shoot' } | { at: 'talk'; start: TalkStart } | { at: 'edit'; photo?: string; from?: Recognized; note?: string };
+
+/** Take a photo or write what is on the plate, talk about it until it is right, and save. The full editor is always one tap away. */
 export default function Capture() {
   const c = useColors();
   const { state } = useStore();
-  const [stage, setStage] = useState<'shoot' | 'looking' | 'review'>('shoot');
   const audience = useAudience();
+  const navigation = useNavigation();
+  const [stage, setStage] = useState<Stage>({ at: 'shoot' });
   const [available, setAvailable] = useState<boolean | null>(null);
-  const [recognized, setRecognized] = useState<Recognized | undefined>();
-  const [problem, setProblem] = useState<string | null>(null);
+  const [key, setKey] = useState(0);
   useEffect(() => {
     recognitionAvailable().then(setAvailable);
   }, []);
+  const talking = stage.at === 'talk';
+  useEffect(() => {
+    navigation.setOptions({ tabBarStyle: talking ? { display: 'none' } : undefined });
+  }, [navigation, talking]);
 
-  const running = useRef<AbortController | null>(null);
-
+  const pick = (source: 'camera' | 'library') => pickMealPhoto(Platform.OS === 'web' ? 'library' : source);
   const reset = () => {
-    running.current?.abort();
-    running.current = null;
-    setStage('shoot');
-    setPhoto(undefined);
-    setRecognized(undefined);
-    setProblem(null);
+    setKey((k) => k + 1);
+    setStage({ at: 'shoot' });
   };
-  const [photo, setPhoto] = useState<string | undefined>();
-  const [key, setKey] = useState(0);
-
+  const saved = (m: Meal) => {
+    reset();
+    if (openMeal([m], new Date())) router.replace('/');
+    else router.push(`/meal/${m.id}`);
+  };
   const shoot = async (source: 'camera' | 'library') => {
-    const picked = await pickMealPhoto(Platform.OS === 'web' ? 'library' : source);
-    if (!picked) return;
-    setPhoto(picked.keep);
-    if (available === false) return setStage('review');
-    const run = new AbortController();
-    running.current = run;
-    setStage('looking');
+    const photo = await pick(source);
+    if (!photo) return;
     // The check for recognition can still be running when the photo arrives.
     const on = available ?? (await recognitionAvailable());
-    if (run.signal.aborted) return;
-    if (!on) return setStage('review');
-    try {
-      const r = await recognizeMeal(picked.send, run.signal);
-      if (run.signal.aborted) return;
-      setRecognized(r);
-      if (!r.items.length && !r.unmatched.length) setProblem('לא זוהה אוכל בתמונה. אפשר להוסיף מהמאגר או לצלם שוב.');
-    } catch (e) {
-      if (run.signal.aborted) return;
-      setProblem(`${recognizeErrorText(e instanceof Error ? e.message : '')} אפשר להוסיף את האוכל מהמאגר.`);
-    }
-    setStage('review');
+    setStage(on ? { at: 'talk', start: { photo, text: '' } } : { at: 'edit', photo: photo.keep, note: 'זיהוי מהתמונה לא מחובר כאן. מוסיפים את האוכל מהמאגר, והתמונה נשמרת ביומן.' });
   };
 
-  if (stage === 'looking') {
-    return (
-      <Screen title="מזהים את האוכל" trailing={<Button kind="plain" label="ביטול" onPress={reset} />}>
-        {photo ? <Photo uri={photo} style={{ width: '100%', aspectRatio: 1, borderRadius: radius.xl }} label="התמונה שצולמה" /> : null}
-        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <ActivityIndicator color={c.action} />
-          <Text style={{ flex: 1 }}>בודקים מה בצלחת וכמה, ומחפשים את הפחמימות במאגר של משרד הבריאות. זה יכול לקחת עד שתי דקות.</Text>
-        </View>
-      </Screen>
-    );
+  if (stage.at === 'talk') {
+    return <MealTalk key={key} start={stage.start} pickPhoto={() => pick('camera')} onSaved={saved} onClose={reset} onEdit={(d, photo) => setStage({ at: 'edit', photo, from: { ...d, question: '' } })} />;
   }
 
-  if (stage === 'review') {
+  if (stage.at === 'edit') {
     return (
       <Screen title="ארוחה חדשה" trailing={<Button kind="plain" label="ביטול" onPress={reset} />}>
-        {photo && (problem || !available || recognized) ? (
+        {stage.note ? (
           <View style={[styles.note, { backgroundColor: c.surface }]}>
             <Icon name="search" size={18} color={c.textSecondary} />
-            <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
-              {problem ?? (recognized ? 'זו הערכה מהתמונה. בודקים את המאכלים והכמויות לפני השמירה.' : 'זיהוי מהתמונה לא מחובר כאן. מוסיפים את האוכל מהמאגר, והתמונה נשמרת ביומן.')}
-            </Text>
+            <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>{stage.note}</Text>
           </View>
         ) : null}
-        <MealEditor
-          key={key}
-          initialPhoto={photo}
-          recognized={recognized}
-          onSaved={(m) => {
-            setKey((k) => k + 1);
-            reset();
-            if (openMeal([m], new Date())) router.replace('/');
-            else router.push(`/meal/${m.id}`);
-          }}
-        />
+        <MealEditor key={key} initialPhoto={stage.photo} recognized={stage.from} onSaved={saved} />
       </Screen>
     );
   }
 
   return (
-    <Screen title="צילום">
+    <Screen title="מה אוכלים?">
       <DemoBanner />
       <View style={[styles.finder, { backgroundColor: '#111113' }]}>
         {(['tr', 'tl', 'br', 'bl'] as const).map((k) => (
@@ -121,18 +90,23 @@ export default function Capture() {
           <Pressable accessibilityRole="button" accessibilityLabel="צילום הצלחת" onPress={() => shoot('camera')} style={styles.shutter}>
             <View style={styles.shutterInner} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="בלי תמונה" onPress={() => setStage('review')} style={styles.side}>
-            <Text variant="caption" style={{ color: '#FFFFFF' }} align="center">בלי{'\n'}תמונה</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="בלי תמונה" onPress={() => setStage({ at: 'edit' })} style={styles.side}>
+            <Icon name="search" size={26} color="#FFFFFF" />
           </Pressable>
         </View>
       </View>
-      {available ? <Text variant="footnote" tone="secondary">{CLAUDE_PAGE ? 'התמונה נשלחת ל-Claude דרך חשבון Claude שלך. השם ונתוני הסוכר לא נשלחים.' : 'התמונה נשלחת לשירות הזיהוי של Anthropic בלי שם ובלי נתוני סוכר.'} מצלמים רק את האוכל.</Text> : null}
+      {available ? (
+        <View style={{ gap: space.sm }}>
+          <Composer placeholder="או כותבים: פיתה עם חומוס" onSend={(text) => setStage({ at: 'talk', start: { text } })} />
+          <Text variant="footnote" tone="secondary">{CLAUDE_PAGE ? 'התמונות וההודעות נשלחות ל-Claude דרך חשבון Claude שלך.' : 'התמונות וההודעות נשלחות לשירות הזיהוי של Anthropic.'} השם, היומן ונתוני הסוכר מהיומן לא נשלחים.</Text>
+        </View>
+      ) : null}
       {audience !== 'child' && state.savedMeals.length > 0 ? (
         <View style={{ gap: space.sm }}>
           <Text variant="headline">הארוחות הקבועות שלי</Text>
           <Row style={{ flexWrap: 'wrap' }}>
             {state.savedMeals.map((m) => (
-              <Chip key={m.id} label={m.name} selected={false} onPress={() => { setRecognized({ title: m.name, question: '', unmatched: [], items: m.items.map((i) => ({ ...i, id: newId() })) }); setStage('review'); }} />
+              <Chip key={m.id} label={m.name} selected={false} onPress={() => setStage({ at: 'edit', from: { title: m.name, question: '', unmatched: [], items: m.items.map((i) => ({ ...i, id: newId() })) } })} />
             ))}
           </Row>
         </View>
@@ -143,7 +117,7 @@ export default function Capture() {
 
 const CORNER = 28;
 const styles = StyleSheet.create({
-  finder: { borderRadius: radius.xl, aspectRatio: 3 / 4, maxHeight: 560, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xl, overflow: 'hidden' },
+  finder: { borderRadius: radius.xl, height: 420, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xl, overflow: 'hidden' },
   corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: 'rgba(255,255,255,0.8)' },
   tr: { top: 24, right: 24, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 10 },
   tl: { top: 24, left: 24, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 10 },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { doseStatus, givenUnits } from '../../domain/dose';
+import { doseStatus, givenUnits, knownBg } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { readingNear } from '../../domain/glucoseCurve';
 import type { Meal } from '../../domain/types';
@@ -22,7 +22,7 @@ export function ChildDose({ meal }: { meal: Meal }) {
   const [sure, setSure] = useState(false);
   const now = new Date();
   const status = doseStatus(meal, now);
-  const bg = readingNear(state.readings, now, 15)?.mgdl ?? meal.bgBefore;
+  const bg = knownBg(meal, readingNear(state.readings, now, 15)?.mgdl ?? null, now);
 
   if (status === 'given') {
     return (

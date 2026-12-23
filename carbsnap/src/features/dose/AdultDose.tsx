@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../../domain/bolus/featureFlags';
-import { calculateDose, checkTypedDose, doseStatus, givenUnits, lastInsulin, type DoseBlock } from '../../domain/dose';
+import { calculateDose, checkTypedDose, doseStatus, givenUnits, lastInsulin, type DoseBlock, knownBg } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { formatDuration, readingNear } from '../../domain/glucoseCurve';
 import type { Meal } from '../../domain/types';
@@ -48,7 +48,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
   const unit = settings.glucoseUnit;
   const now = new Date();
   const fresh = readingNear(state.readings, now, 15);
-  const known = fresh?.mgdl ?? meal.bgBefore;
+  const known = knownBg(meal, fresh?.mgdl ?? null, now);
   const [bgText, setBgText] = useState(known == null ? '' : formatGlucose(known, unit));
   const [notLow, setNotLow] = useState(false);
   const [typing, setTyping] = useState(!CALC);

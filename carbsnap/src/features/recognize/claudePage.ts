@@ -1,6 +1,7 @@
 import { loadTzameret } from '../../data/catalog';
 import { searchFoods } from '../../domain/foodSearch';
-import { recognizeWith, type Recognition } from '../../domain/recognition';
+import { recognizeWith, type Ask, type FindFoods, type Recognition } from '../../domain/recognition';
+import { talkWith, type TalkAnswer, type TalkInput } from '../../domain/talk';
 
 /**
  * The build that runs as a private page on claude.ai (scripts/claude_page.mjs). There is no server there: the page asks
@@ -15,7 +16,16 @@ interface Sample {
 interface Downloads {
   save(file: { filename: string; data: Blob }): Promise<unknown>;
 }
+/** Speech to text, run by the page's host. Only some browsers have it. */
+export interface Dictation {
+  start(): Promise<unknown>;
+  stop(): Promise<unknown>;
+  onPartial(fn: (e: { text: string }) => void): unknown;
+  onFinal(fn: (e: { text: string }) => void): unknown;
+  onState(fn: (e: { state: string; reason?: string }) => void): unknown;
+}
 interface ClaudePage {
+  use(name: 'dictation'): Promise<Dictation | null>;
   use(name: 'sample'): Promise<Sample | null>;
   use(name: 'downloads'): Promise<Downloads | null>;
 }
@@ -29,6 +39,12 @@ export function pageSample(): Promise<Sample | null> {
     return s && (await s.limits()).images ? s : null;
   })().catch(() => null);
   return sample;
+}
+
+let dictation: Promise<Dictation | null> | undefined;
+export function pageDictation(): Promise<Dictation | null> {
+  dictation ??= CLAUDE_PAGE ? Promise.resolve(page()?.use('dictation')).then((d) => d ?? null).catch(() => null) : Promise.resolve(null);
+  return dictation;
 }
 
 /** The page's own rules block fetch() on data: addresses, so the photo is decoded here. */
@@ -49,18 +65,17 @@ export function pageErrorCode(e: unknown): string {
   return reason === 'usage_limit' ? 'usage_limit' : (CODES[code ?? ''] ?? 'failed');
 }
 
-export async function recognizeOnPage(image: string, signal?: AbortSignal): Promise<Recognition> {
+async function onPage<T>(run: (ask: Ask, find: FindFoods) => Promise<T>, signal?: AbortSignal, photo?: Blob): Promise<T> {
   const s = await pageSample();
   if (!s) throw new Error('not_allowed');
   const foods = await loadTzameret();
-  const photo = photoBlob(image);
   try {
-    return await recognizeWith(
+    return await run(
       (q) =>
         s.json(`${q.system}\n\nReply with only one JSON value that fits this JSON Schema:\n${JSON.stringify(q.schema)}\n\n${q.text}`, {
-          // Weighing food by eye is the hard part. Matching names is not.
+          // Weighing food by eye is the hard part. Matching names and reading a short message are not.
           modelTier: q.image ? 'complex' : 'default',
-          ...(q.image ? { images: [photo] } : {}),
+          ...(q.image && photo ? { images: [photo] } : {}),
           signal,
           cache: false,
         }),
@@ -70,6 +85,10 @@ export async function recognizeOnPage(image: string, signal?: AbortSignal): Prom
     throw new Error(pageErrorCode(e));
   }
 }
+
+export const recognizeOnPage = (image: string, note: string, signal?: AbortSignal): Promise<Recognition> =>
+  onPage((ask, find) => recognizeWith(ask, find, note), signal, photoBlob(image));
+export const talkOnPage = (input: TalkInput, signal?: AbortSignal): Promise<TalkAnswer> => onPage((ask, find) => talkWith(ask, find, input), signal);
 
 /** Offers a file through the viewer, which asks first. False when declined or unavailable. */
 export async function saveFromPage(filename: string, data: Blob): Promise<boolean> {

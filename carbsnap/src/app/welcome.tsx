@@ -122,6 +122,14 @@ export default function Welcome() {
           </View>
         </View>
 
+        <View style={[styles.band, { backgroundColor: c.bg, paddingTop: pad }]}>
+          <Text variant="poster" align="center" accessibilityRole="header" style={scale(44, 0.07, 84)}>לא מדויק?{'\n'}פשוט אומרים.</Text>
+          <Text align="center" tone="secondary" style={[scale(20, 0.02, 24), { maxWidth: 620, marginTop: space.xl, lineHeight: 32 }]}>כותבים "שקלתי את הספגטי, 150 גרם", והמספר מתעדכן. את הפחמימות מחשבת האפליקציה לפי המאגר, לא השיחה.</Text>
+          <View style={{ alignItems: 'center', marginTop: wide ? 88 : 56, height: Math.min(340, width - 72) * 2.05, overflow: 'hidden' }}>
+            <Phone width={Math.min(340, width - 72)} source={require('../../assets/landing/talk.jpg')} label="שיחה על ארוחה: אחרי ששקלו את הספגטי, הסך הכול והטווח התעדכנו" />
+          </View>
+        </View>
+
         <View style={[styles.band, { backgroundColor: '#000000', paddingTop: pad }]}>
           <Text variant="poster" align="center" accessibilityRole="header" style={[scale(44, 0.07, 84), { color: WHITE }]}>הילד מצלם.{'\n'}ההורה מאשר.</Text>
           <Text align="center" style={[scale(20, 0.02, 24), { color: GREY, maxWidth: 620, marginTop: space.xl, lineHeight: 32 }]}>

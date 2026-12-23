@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createApp } from './index.mjs';
 import { candidatesFor, cleanItems } from '../src/domain/recognition.ts';
-import { findFoods, recognize } from './recognize.mjs';
+import { findFoods, recognize, talk } from './recognize.mjs';
 
 const IMG = 'data:image/jpeg;base64,AAAA';
 /** Answers with fixed replies, in order, and records the requests. */
@@ -47,6 +47,23 @@ test('drops impossible weights', () => {
   assert.equal(cleanItems([{ ...rice, confidence: undefined }])[0].confidence, 0);
 });
 
+const said = { intent: 'edit', changes: [], add: [], diary: 'today', title_he: '', question_he: '' };
+test('a message becomes a command, and only names and weights are sent with it', async () => {
+  const c = stub(ok({ ...said, changes: [{ item: 0, action: 'set_grams', grams: 230, weighed: true }, { item: 9, action: 'remove', grams: 0, weighed: false }] }));
+  const r = await talk(c, 'test-model', { text: 'הסטייק 230 גרם', plate: [{ name: 'סטייק', grams: 180, bg: 62 }], diary: ['secret'] });
+  assert.deepEqual(r.changes, [{ item: 0, grams: 230, weighed: true }]);
+  assert.equal(c.calls.length, 1);
+  assert.deepEqual(JSON.parse(c.calls[0].messages[0].content), { plate: [{ item: 0, food: 'סטייק', grams: 180 }], asked: '', message: 'הסטייק 230 גרם' });
+});
+
+test('broken messages are refused before the model is asked', async () => {
+  for (const body of [{}, { text: '  ' }, { text: 'א'.repeat(401) }, { text: 'פיתה', plate: [{ name: 5 }] }, null]) {
+    const c = stub();
+    await assert.rejects(talk(c, 'test-model', body), { code: 'bad_request' });
+    assert.equal(c.calls.length, 0);
+  }
+});
+
 let server, base;
 before(async () => {
   server = createApp(null);
@@ -70,10 +87,10 @@ test('with accounts, only signed-in phones get recognition, each within its limi
   const post = (token) => fetch(`http://127.0.0.1:${app.address().port}/api/recognize`, {
     method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ image: IMG }),
   }).then((r) => r.status);
+  after(() => app.close());
   assert.equal(await post(), 401);
   assert.equal(await post('forged'), 401);
-  for (let i = 0; i < 30; i++) assert.equal(await post('a'), 200);
+  for (let i = 0; i < 60; i++) assert.equal(await post('a'), 200);
   assert.equal(await post('a'), 429);
   assert.equal(await post('b'), 200);
-  app.close();
 });

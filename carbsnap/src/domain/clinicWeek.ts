@@ -91,3 +91,24 @@ export function completeness(meals: Meal[], now: Date): Completeness {
 export function postMealReminderTime(eatenAt: string): Date {
   return new Date(new Date(eatenAt).getTime() + POST_MEAL_HOURS * 3_600_000);
 }
+
+export interface DiaryDay {
+  ymd: string;
+  date: Date;
+  meals: Meal[];
+  carbs: number;
+  low: number;
+  high: number;
+}
+
+/** The Sunday-to-Saturday week around a date, with what was logged each day, meals newest first. */
+export function diaryWeek(meals: Meal[], around: Date): DiaryDay[] {
+  const sunday = addDays(new Date(around.getFullYear(), around.getMonth(), around.getDate()), -around.getDay());
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(sunday, i);
+    const ymd = toYmd(date);
+    const own = meals.filter((m) => toYmd(new Date(m.eatenAt)) === ymd).sort((a, b) => b.eatenAt.localeCompare(a.eatenAt));
+    const sum = (k: 'totalCarbs' | 'carbsLow' | 'carbsHigh') => own.reduce((s, m) => s + m[k], 0);
+    return { ymd, date, meals: own, carbs: sum('totalCarbs'), low: sum('carbsLow'), high: sum('carbsHigh') };
+  });
+}

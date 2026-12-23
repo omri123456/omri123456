@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'today' | 'camera' | 'log' | 'family' | 'plus' | 'close' | 'alert' | 'check' | 'arrowUp' | 'arrowDown' | 'chevron' | 'back' | 'settings' | 'export' | 'plate' | 'gallery' | 'trendFlat' | 'trendUpSlight' | 'trendDownSlight' | 'person' | 'search' | 'bolt' | 'syringe' | 'clock' | 'minus';
+export type IconName = 'today' | 'camera' | 'log' | 'family' | 'mic' | 'plus' | 'close' | 'alert' | 'check' | 'arrowUp' | 'arrowDown' | 'chevron' | 'back' | 'settings' | 'export' | 'plate' | 'gallery' | 'trendFlat' | 'trendUpSlight' | 'trendDownSlight' | 'person' | 'search' | 'bolt' | 'syringe' | 'clock' | 'minus';
 
 /** Simple stroke icons (24×24). Decorative unless the caller gives an accessibility label. */
 export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: string }) {
@@ -11,6 +11,7 @@ export function Icon({ name, size = 24, color }: { name: IconName; size?: number
       {name === 'camera' && (<><Path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" {...p} /><Circle cx={12} cy={12.8} r={3.6} {...p} /></>)}
       {name === 'log' && <Path d="M5 6h14M5 12h14M5 18h9" {...p} />}
       {name === 'family' && (<><Circle cx={9} cy={8} r={3} {...p} /><Circle cx={17} cy={9.5} r={2.3} {...p} /><Path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.8 14.6c.7-.4 1.4-.6 2.2-.6 2 0 3.5 1.4 3.9 4" {...p} /></>)}
+      {name === 'mic' && (<><Rect x={9} y={3.5} width={6} height={11} rx={3} {...p} /><Path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" {...p} /></>)}
       {name === 'plus' && <Path d="M12 5v14M5 12h14" {...p} />}
       {name === 'close' && <Path d="M6 6l12 12M18 6L6 18" {...p} />}
       {name === 'alert' && (<><Path d="M12 3.5l9.5 16.5h-19z" {...p} /><Path d="M12 10v4.5M12 17.3v.2" {...p} /></>)}

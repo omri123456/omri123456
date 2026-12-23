@@ -1,9 +1,8 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { toCsv, toPrintableHtml } from '../../domain/clinicExport';
 import { addDays, clinicWindow, mealsInWindow, parseLocalDate, toYmd } from '../../domain/clinicWeek';
-import { givenUnits } from '../../domain/dose';
 import { observations } from '../../domain/patterns';
 import { formatGlucose } from '../../domain/units';
 import { ClinicCard } from '../../features/clinic/ClinicCard';
@@ -14,17 +13,15 @@ import { useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { Row, Screen, Section } from '../../ui/Layout';
-import { MealLine } from '../../features/meal/MealLine';
+import { WeekDiary } from '../../features/meal/WeekDiary';
 import { Segmented } from '../../ui/Segmented';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
 import { space } from '../../ui/tokens';
 
 const ddmm = (d: Date) => d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export default function Log() {
   const { state, setClinicVisit } = useStore();
-  const c = useColors();
   const settings = state.settings!;
   const unit = settings.glucoseUnit;
   const [view, setView] = useState<'meals' | 'clinic' | 'patterns'>('meals');
@@ -70,46 +67,19 @@ export default function Log() {
 
   const obs = observations(state.meals, (v) => `${formatGlucose(v, unit)} ${unit}`);
 
-  // Group meals by day, newest first, with each day's carb total.
-  const days: { ymd: string; label: string; total: number; meals: typeof state.meals }[] = [];
-  for (const m of state.meals) {
-    const ymd = toYmd(new Date(m.eatenAt));
-    let d = days.find((x) => x.ymd === ymd);
-    if (!d) {
-      const date = new Date(m.eatenAt);
-      const isToday = ymd === toYmd(now);
-      d = { ymd, label: isToday ? 'היום' : date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' }), total: 0, meals: [] };
-      days.push(d);
-    }
-    d.meals.push(m);
-    d.total += m.totalCarbs;
-  }
+  // Opens on today, or on the last day that has a meal.
+  const [day, setDay] = useState(() => {
+    const today = toYmd(now);
+    const days = state.meals.map((m) => toYmd(new Date(m.eatenAt))).filter((d) => d <= today).sort();
+    return days.length ? days[days.length - 1] : today;
+  });
 
   return (
     <Screen title="יומן">
       <DemoBanner />
       <Segmented value={view} onChange={setView} options={[{ value: 'meals', label: 'ארוחות' }, { value: 'clinic', label: 'ביקורת' }, { value: 'patterns', label: 'דפוסים' }]} />
 
-      {view === 'meals' ? (
-        days.length === 0 ? (
-          <Text tone="secondary">היומן ריק. ארוחות שנשמרות מופיעות כאן.</Text>
-        ) : (
-          days.map((d) => (
-            <Section key={d.ymd}>
-              <Row style={{ justifyContent: 'space-between', marginBottom: space.xs }}>
-                <Text variant="title2" accessibilityRole="header">{d.label}</Text>
-                <Text variant="subhead" tone="secondary" numeric>{Math.round(d.total)} ג׳, {Math.round(d.meals.reduce((s, m) => s + (givenUnits(m) ?? 0), 0) * 10) / 10} יח׳</Text>
-              </Row>
-              {d.meals.map((m, i) => (
-                <View key={m.id}>
-                  {i > 0 ? <View style={{ height: 1, backgroundColor: c.surfaceAlt, marginRight: 72 }} /> : null}
-                  <MealLine meal={m} now={now} onPress={() => router.push(`/meal/${m.id}`)} />
-                </View>
-              ))}
-            </Section>
-          ))
-        )
-      ) : null}
+      {view === 'meals' ? <WeekDiary meals={state.meals} day={day} now={now} onDay={setDay} /> : null}
 
       {view === 'clinic' ? (
         <>

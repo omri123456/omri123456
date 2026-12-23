@@ -59,6 +59,8 @@ export interface MealItem {
   id: string;
   foodId: string;
   nameHe: string;
+  /** What it was called in the photo or the message. Shown only next to `nameHe`, so a wrong match stays visible. */
+  seenAs?: string;
   carbsPer100g: number;
   grams: number;
   gramsLow: number;

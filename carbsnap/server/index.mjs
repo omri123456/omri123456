@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
-import { recognize, RecognitionError } from './recognize.mjs';
+import { recognize, RecognitionError, talk } from './recognize.mjs';
 
 /**
  * Serves the built site and the recognition endpoint. The API key stays in this process and never reaches the browser.
@@ -15,7 +15,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const MAX_BODY = 6 * 1024 * 1024;
-const MAX_PER_USER = 30;
+const MAX_PER_USER = 60;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
 const json = (res, status, body) => {
@@ -65,7 +65,7 @@ export function supabaseUsers(url, key) {
 }
 
 /** `userOf` turns a token into a user id. Without it everyone shares one limit. */
-export function createApp(client, model, userOf, { perHour = Number(process.env.MAX_RECOGNITIONS_PER_HOUR ?? 60) } = {}) {
+export function createApp(client, model, userOf, { perHour = Number(process.env.MAX_RECOGNITIONS_PER_HOUR ?? 120) } = {}) {
   let recent = [];
   const allow = (user) => {
     const hourAgo = Date.now() - 3600_000;
@@ -77,7 +77,7 @@ export function createApp(client, model, userOf, { perHour = Number(process.env.
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/api/health') return json(res, 200, { recognition: !!client });
-    if (url.pathname === '/api/recognize') {
+    if (url.pathname === '/api/recognize' || url.pathname === '/api/talk') {
       if (req.method !== 'POST') return json(res, 405, { error: 'method' });
       // Same-origin JSON only, so another website can't spend the key.
       const origin = req.headers.origin;
@@ -91,8 +91,8 @@ export function createApp(client, model, userOf, { perHour = Number(process.env.
           if (!user) return json(res, 401, { error: 'signed_out' });
         }
         if (!allow(user)) return json(res, 429, { error: 'busy' });
-        const { image } = await readBody(req);
-        return json(res, 200, await recognize(client, model, image));
+        const body = await readBody(req);
+        return json(res, 200, url.pathname === '/api/talk' ? await talk(client, model, body) : await recognize(client, model, body.image, body.note));
       } catch (e) {
         const [status, code] = errorOf(e);
         console.error(`recognition failed: ${code}`);

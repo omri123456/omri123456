@@ -53,8 +53,44 @@ export function normalize(s: string): string {
     .trim();
 }
 
+const FINALS: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
+/** Final letters become regular ones, so that מטוגן opens מטוגנים and לבן opens לבנה. */
 function words(s: string): string[] {
-  return normalize(s).split(' ').filter(Boolean);
+  return normalize(s).replace(/[ךםןףץ]/g, (l) => FINALS[l]).split(' ').filter(Boolean);
+}
+
+/** Takes a word from words(). The part of a Hebrew word that stays when gender or number changes: מבושלת, מבושלות and מבושל meet at מבושל. */
+export function stem(w: string): string {
+  const x = w.replace(/יי/g, 'י').replace(/וו/g, 'ו');
+  const m = /^(.{3,}?)(?:יות|ות|ימ|יה|ת|ה|י)$/.exec(x);
+  return m ? m[1] : x;
+}
+
+/** What people say, and how the database puts it. Applied when a search opens with these words. */
+const SAID: [string, string][] = [
+  ["צ'יפס", "תפוחי אדמה מטוגנים צ'יפס"],
+  ['באגט', 'לחם בגט'],
+  ['פסטה', 'אטריות פסטה'],
+  ['ספגטי', 'אטריות פסטה חיטה'],
+  ['פנה', 'אטריות פסטה חיטה'],
+  ['פוזילי', 'אטריות פסטה חיטה'],
+  ['מקרוני', 'אטריות פסטה חיטה'],
+  ['קולה זירו', 'משקה קל קולה דיאט'],
+  ['קולה דיאט', 'משקה קל קולה דיאט'],
+  ['דיאט קולה', 'משקה קל קולה דיאט'],
+  ['קוקה קולה זירו', 'משקה קל קולה דיאט'],
+  ['קולה', 'משקה קל קולה'],
+  ['קוקה קולה', 'משקה קל קולה'],
+  ['חומוס ממרח', 'סלט חומוס'],
+  ['ממרח חומוס', 'סלט חומוס'],
+  ['פיצה מרגריטה', 'פיצה גבינה'],
+];
+
+/** The query itself, and the same query in the database's words when there is one. */
+export function phrasings(query: string): string[] {
+  const q = normalize(query);
+  const hit = SAID.map(([say, db]) => [normalize(say), normalize(db)]).filter(([say]) => q === say || q.startsWith(`${say} `)).sort((a, b) => b[0].length - a[0].length)[0];
+  return hit ? [q, hit[1] + q.slice(hit[0].length)] : [q];
 }
 
 export function scoreFood(name: string, nameEn: string, query: string): number | null {
@@ -64,11 +100,14 @@ export function scoreFood(name: string, nameEn: string, query: string): number |
   const en = words(nameEn);
   let score = 0;
   for (const [i, t] of q.entries()) {
-    const hi = he.findIndex((w) => w.startsWith(t) || (t.length > 1 && w.startsWith('ה' + t)));
+    const exact = he.findIndex((w) => w.startsWith(t) || (t.length > 1 && w.startsWith('ה' + t)));
+    const root = stem(t);
+    const hi = exact >= 0 ? exact : he.findIndex((w) => stem(w) === root || (root !== t && w.startsWith(root)));
     const ei = en.findIndex((w) => w.startsWith(t));
     if (hi < 0 && ei < 0) return null;
     if (hi === 0 && i === 0) score += 50; // name starts with the first query word
     if (hi >= 0 && he[hi] === t) score += 10; // whole word
+    else if (exact < 0 && hi >= 0 && stem(he[hi]) === root) score += 6; // same word, other gender or number
     score += hi >= 0 ? 5 - Math.min(hi, 5) : 0;
   }
   // Shorter names are usually the generic item; commas mark descriptions and brands.
@@ -78,10 +117,11 @@ export function scoreFood(name: string, nameEn: string, query: string): number |
 }
 
 export function searchFoods<T extends Pick<CatalogFood, 'nameHe' | 'nameEn'>>(foods: T[], query: string, limit = 12): T[] {
+  const ways = phrasings(query);
   const scored: { f: T; s: number }[] = [];
   for (const f of foods) {
-    const s = scoreFood(f.nameHe, f.nameEn, query);
-    if (s != null) scored.push({ f, s });
+    const s = Math.max(...ways.map((w) => scoreFood(f.nameHe, f.nameEn, w) ?? -Infinity));
+    if (s > -Infinity) scored.push({ f, s });
   }
   return scored.sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.f);
 }
