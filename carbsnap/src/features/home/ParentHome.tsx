@@ -1,19 +1,24 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { clinicDay, clinicPhase, completeness, mealsInWindow } from '../../domain/clinicWeek';
-import { doseStatus, givenUnits, openMeal } from '../../domain/dose';
-import { isLow } from '../../domain/glucose';
+import { DAYPART_PHOTOS } from '../../demo/photos';
+import { daypart, NEXT_MEAL_HE } from '../../domain/daypart';
+import { givenUnits } from '../../domain/dose';
 import { readingNear } from '../../domain/glucoseCurve';
+import { currentLow, mealInFocus } from '../../domain/mealLoop';
 import { useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
 import { Section } from '../../ui/Layout';
+import { usePhoto } from '../../ui/Photo';
 import { PlateLegend } from '../../ui/Plate';
 import { Text } from '../../ui/Text';
 import { useColors, useWide } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
-import { AdultDose } from '../dose/AdultDose';
 import { LowAlert } from '../dose/LowAlert';
+import { LoopSteps } from '../loop/LoopSteps';
+import { lateText, loggedBy, loopText } from '../loop/loopText';
+import { MealAction, mealNeedsAdult } from '../loop/MealAction';
+import { useLoopContext } from '../loop/useLoop';
 import { MealHero } from '../meal/MealHero';
 import { MealLine } from '../meal/MealLine';
 import { mealTitle, shortName, timeLabel } from '../meal/mealView';
@@ -25,58 +30,70 @@ export function ParentHome({ self }: { self: boolean }) {
   const wide = useWide();
   const { state } = useStore();
   const now = new Date();
+  const ctx = useLoopContext(now);
+  const settings = state.settings!;
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todays = state.meals.filter((m) => new Date(m.eatenAt) >= dayStart).sort((a, b) => a.eatenAt.localeCompare(b.eatenAt));
-  const open = openMeal(state.meals, now);
-  const latest = todays[todays.length - 1];
-  const unlogged = todays.filter((m) => givenUnits(m) == null && m.id !== open?.id);
+  const focus = mealInFocus(state.meals, ctx);
   const name = state.profile?.displayName?.trim() || 'הילד/ה';
   const fresh = readingNear(state.readings, now, 15);
   const units = Math.round(todays.reduce((s, m) => s + (givenUnits(m) ?? 0), 0) * 10) / 10;
   const visit = state.clinicVisit;
   const clinic = visit && clinicPhase(visit.visitDate, now) === 'active' ? completeness(mealsInWindow(state.meals, visit.visitDate), now) : null;
+  const part = daypart(now);
+
+  const words = focus ? loopText(focus.loop, { name, self }, settings.glucoseUnit) : null;
+  const act = focus != null && mealNeedsAdult(focus.loop, focus.meal);
+  // Approving needs every food and its grams in view. The later steps only need to know which meal it was.
+  const approving = focus != null && ['waiting', 'approved', 'none'].includes(focus.loop.insulin.state) && act;
+  const low = currentLow(state.meals, state.readings, now);
+  const picture = usePhoto(focus?.meal.photoUri);
+  const by = focus ? loggedBy(focus.meal, state.members, state.link?.userId, name) : null;
+  const late = focus ? lateText(focus.loop) : null;
+  const details = focus && words ? (
+    <View style={{ gap: 4 }}>
+      <Text variant="title" align="center" accessibilityRole="header">{words.title}</Text>
+      <Text tone="secondary" align="center" numeric>{mealTitle(focus.meal)}, {timeLabel(focus.meal.eatenAt)}</Text>
+      {[words.text, by, late].filter(Boolean).map((t) => <Text key={t} tone="secondary" align="center" numeric>{t}</Text>)}
+    </View>
+  ) : null;
 
   return (
     <>
-      {isLow(fresh?.mgdl ?? null) && !open ? <LowAlert mgdl={fresh!.mgdl} unit={state.settings!.glucoseUnit} /> : null}
+      {low != null && !approving ? <LowAlert mgdl={low} unit={settings.glucoseUnit} /> : null}
 
-      {open ? (
+      {!focus ? (
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xl }}>
+          <Text variant="title" align="center" accessibilityRole="header">{NEXT_MEAL_HE[part]}</Text>
+          <Button large icon="camera" label="צילום ארוחה" onPress={() => router.push('/capture')} />
+        </View>
+      ) : approving ? (
         <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xxl }}>
-          <View style={{ gap: 4 }}>
-            <Text variant="title" align="center" accessibilityRole="header">
-              {doseStatus(open, now) === 'approved' ? 'מחכים להזרקה' : self ? 'כמה להזריק?' : `${name} מחכה לאישור`}
-            </Text>
-            <Text tone="secondary" align="center" numeric>{mealTitle(open)}, {timeLabel(open.eatenAt)}</Text>
-          </View>
+          {details}
           <View style={wide ? { flexDirection: 'row', gap: 56 } : { gap: space.xxl }}>
             <View style={{ flex: wide ? 1 : undefined, gap: space.xl }}>
-              <MealHero items={open.items} total={open.totalCarbs} low={open.carbsLow} high={open.carbsHigh} photoUri={open.photoUri} size={wide ? 300 : 240} />
+              <MealHero items={focus.meal.items} total={focus.meal.totalCarbs} low={focus.meal.carbsLow} high={focus.meal.carbsHigh} photoUri={focus.meal.photoUri} size={wide ? 300 : 240} />
               <View style={{ gap: space.sm }}>
-                <PlateLegend items={open.items} names={(i) => shortName(i.nameHe)} />
-                <Pressable accessibilityRole="button" onPress={() => router.push(`/meal/${open.id}?edit=1`)} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <PlateLegend items={focus.meal.items} names={(i) => shortName(i.nameHe)} />
+                <Pressable accessibilityRole="button" onPress={() => router.push(`/meal/${focus.meal.id}?edit=1`)} style={{ minHeight: 44, justifyContent: 'center' }}>
                   <Text tone="action">משהו לא נכון? תיקון הארוחה</Text>
                 </Pressable>
               </View>
             </View>
             <View style={{ flex: wide ? 1 : undefined, justifyContent: 'center' }}>
-              <AdultDose key={`${open.id}-${open.totalCarbs}`} meal={open} self={self} />
+              <MealAction meal={focus.meal} loop={focus.loop} self={self} />
             </View>
           </View>
         </View>
       ) : (
-        <View style={{ gap: space.sm, backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            {latest && !unlogged.length ? <Icon name="check" size={28} color={c.inRangeText} /> : null}
-            <Text variant="title" accessibilityRole="header">{!latest ? 'עוד לא נרשמה ארוחה היום' : unlogged.length ? 'חסר רישום אינסולין' : 'הכול רשום'}</Text>
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, overflow: 'hidden', flexDirection: wide ? 'row' : 'column' }}>
+          <Image source={picture ?? DAYPART_PHOTOS[part]} resizeMode="cover" accessibilityIgnoresInvertColors accessibilityLabel={picture ? mealTitle(focus.meal) : undefined}
+            style={wide ? { width: '44%', height: 'auto', minHeight: 460 } : { width: '100%', height: 260 }} />
+          <View style={{ flex: wide ? 1 : undefined, justifyContent: 'center', padding: wide ? 40 : space.xl, gap: space.xl }}>
+            {details}
+            <LoopSteps meal={focus.meal} loop={focus.loop} unit={settings.glucoseUnit} />
+            {act ? <MealAction meal={focus.meal} loop={focus.loop} self={self} /> : self ? <Button large icon="camera" label="צילום ארוחה" onPress={() => router.push('/capture')} /> : null}
           </View>
-          {latest ? (
-            <Text tone="secondary" numeric>
-              {unlogged.length
-                ? `${mealTitle(unlogged[0])}, ${timeLabel(unlogged[0].eatenAt)}`
-                : `הארוחה האחרונה: ${mealTitle(latest)}, ${timeLabel(latest.eatenAt)}. ${givenUnits(latest) ? `ניתנו ${givenUnits(latest)} יח׳.` : 'נרשם בלי אינסולין.'}`}
-            </Text>
-          ) : null}
-          {self || !latest ? <View style={{ paddingTop: space.md }}><Button large icon="camera" label="צילום ארוחה" onPress={() => router.push('/capture')} /></View> : null}
         </View>
       )}
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { doseStatus, givenUnits, knownBg } from '../../domain/dose';
+import { DOSE_VALID_MIN, doseStatus, givenUnits, knownBg } from '../../domain/dose';
 import { isLow } from '../../domain/glucose';
 import { readingNear } from '../../domain/glucoseCurve';
 import type { Meal } from '../../domain/types';
@@ -35,6 +35,16 @@ export function ChildDose({ meal }: { meal: Meal }) {
   }
   if (isLow(bg)) return <LowAlert mgdl={bg!} unit={state.settings!.glucoseUnit} />;
   if (status === 'waiting') {
+    // Too late to approve: someone may already have injected, so this is for the parents to sort out.
+    const late = now.getTime() - new Date(meal.eatenAt).getTime() >= DOSE_VALID_MIN * 60000;
+    if (late) {
+      return (
+        <View style={{ alignItems: 'center', gap: space.xs }}>
+          <Text variant="title2" align="center">מדברים עם ההורים על הארוחה הזו</Text>
+          <Text tone="secondary" align="center">לא רשום אם כבר הוזרק אינסולין. לא מזריקים לבד.</Text>
+        </View>
+      );
+    }
     return (
       <View style={{ alignItems: 'center', gap: space.xs }}>
         <Text variant="title2" align="center">מחכים לאישור של ההורים</Text>

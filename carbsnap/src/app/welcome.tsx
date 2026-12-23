@@ -6,17 +6,28 @@ import { cloud } from '../cloud/client';
 import { CLAUDE_PAGE } from '../features/recognize/claudePage';
 import { loadTzameretRows } from '../data/catalog';
 import { buildDemoWeek } from '../demo/demoWeek';
-import { PHOTO_CREDITS } from '../demo/photos';
+import { DAYPART_PHOTOS, DAYPART_PHOTOS_TALL, DEMO_PHOTOS, PHOTO_CREDITS } from '../demo/photos';
 import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../domain/bolus/featureFlags';
 import { summarize } from '../domain/carbMath';
+import { daypart, GREETING_HE } from '../domain/daypart';
+import type { Meal } from '../domain/types';
 import { HERO_PLATE } from '../features/landing/plate';
+import { LoopSteps } from '../features/loop/LoopSteps';
 import { firstScreen, useStore } from '../store/store';
 import { ltr } from '../ui/bidi';
 import { Button } from '../ui/Button';
+import { PhotoHero } from '../ui/PhotoHero';
 import { Plate, PlateLegend } from '../ui/Plate';
 import { Text } from '../ui/Text';
 import { glass, useColors, useWide } from '../ui/theme';
 import { radius, space } from '../ui/tokens';
+
+const at = (h: number, m: number) => new Date(2026, 0, 1, h, m).toISOString();
+/** A finished meal, to show the three steps with the app's own component. */
+const LOOP_SAMPLE: Meal = {
+  id: 'sample', eatenAt: at(13, 10), items: [], totalCarbs: 64, carbsLow: 55, carbsHigh: 73, mealInsulin: 5.5, correctionInsulin: null,
+  insulinGivenAt: at(13, 12), bgBefore: null, bgAfter2h: 142, bgAfterAt: at(15, 10), tags: [], note: '',
+};
 
 const NAV = 52;
 const WHITE = '#F5F5F7';
@@ -57,7 +68,8 @@ export default function Welcome() {
   const c = useColors();
   const wide = useWide();
   const scale = useScale();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const part = daypart(new Date());
   const insets = useSafeAreaInsets();
   const { loadDemo, notice, clearNotice } = useStore();
   const [loading, setLoading] = useState(false);
@@ -101,11 +113,20 @@ export default function Welcome() {
           </View>
         ) : null}
 
+        <View style={{ padding: wide ? 24 : 10, backgroundColor: c.surface }}>
+          <PhotoHero source={(wide ? DAYPART_PHOTOS : DAYPART_PHOTOS_TALL)[part]} height={Math.max(560, Math.min(height - NAV - 40, 820))}>
+            <View style={{ gap: space.md, paddingVertical: space.sm }}>
+              <Text variant="headline" align="center">{GREETING_HE[part]}</Text>
+              <Text variant="poster" align="center" accessibilityRole="header" style={scale(42, 0.07, 88)}>כמה פחמימות{'\n'}יש בצלחת?</Text>
+              <Text align="center" style={scale(20, 0.02, 25)}>מצלמים את האוכל, ורואים מספר.</Text>
+            </View>
+            {actions}
+          </PhotoHero>
+        </View>
+
         <View style={[styles.band, { paddingTop: wide ? 96 : 56, paddingBottom: pad, backgroundColor: c.surface }]}>
           <View style={{ gap: space.xl }}>
-            <Text variant="poster" align="center" accessibilityRole="header" style={scale(50, 0.085, 104)}>כמה פחמימות{'\n'}יש בצלחת?</Text>
-            <Text align="center" tone="secondary" style={scale(21, 0.022, 27)}>מצלמים את האוכל, ורואים מספר.</Text>
-            {actions}
+            <Text variant="poster" align="center" accessibilityRole="header" style={scale(44, 0.07, 84)}>כל מאכל בצלחת,{'\n'}והסכום שלו.</Text>
           </View>
           <View style={{ marginTop: wide ? 88 : 56, flexDirection: wide ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: wide ? 88 : 36 }}>
             <View accessible accessibilityLabel="צלחת ספגטי ברוטב עגבניות. סביבה טבעת שמחולקת לפי הפחמימות של כל מאכל.">
@@ -138,6 +159,21 @@ export default function Welcome() {
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: wide ? 56 : 14, marginTop: wide ? 88 : 56, height: Math.min(300, (width - 62) / 2) * (wide ? 2.02 : 2.0), overflow: 'hidden' }}>
             <Phone width={Math.min(300, (width - 62) / 2)} source={require('../../assets/landing/child.jpg')} label="מסך הילד: הארוחה והכמות שאושרה" />
             <Phone width={Math.min(300, (width - 62) / 2)} source={require('../../assets/landing/parent.jpg')} label="מסך ההורה: הארוחה שמחכה לאישור" style={{ marginTop: wide ? 64 : 32 }} />
+          </View>
+        </View>
+
+        <View style={[styles.band, { backgroundColor: c.surface, paddingVertical: pad }]}>
+          <Text variant="poster" align="center" accessibilityRole="header" style={scale(44, 0.07, 84)}>נאכל. הוזרק.{'\n'}הארוחה נסגרה.</Text>
+          <Text align="center" tone="secondary" style={[scale(20, 0.02, 24), { maxWidth: 620, marginTop: space.xl, lineHeight: 32 }]}>רואים מה כבר נעשה ומתי. אם לא נרשם אינסולין, האפליקציה שואלת אם הוזרק, ולא אומרת להזריק.</Text>
+          <View style={{ width: '100%', maxWidth: 1080, marginTop: wide ? 80 : 48, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: c.bg, flexDirection: wide ? 'row' : 'column' }}>
+            <Image source={DEMO_PHOTOS.schnitzel} accessibilityLabel="שניצל עוף עם פסטה" resizeMode="cover" style={wide ? { width: '50%', height: 480 } : { width: '100%', height: 300 }} />
+            <View style={{ flex: wide ? 1 : undefined, justifyContent: 'center', padding: wide ? 48 : 28, paddingVertical: 40, gap: 36 }}>
+              <View style={{ gap: 4 }}>
+                <Text variant="title" align="center">הארוחה נסגרה</Text>
+                <Text tone="secondary" align="center">שניצל עוף עם פסטה, 13:10</Text>
+              </View>
+              <LoopSteps meal={LOOP_SAMPLE} loop={{ insulin: { state: 'given', units: 5.5, at: LOOP_SAMPLE.insulinGivenAt! }, after: { state: 'known', mgdl: 142, at: LOOP_SAMPLE.bgAfterAt! }, closed: true, late: null }} unit="mg/dL" />
+            </View>
           </View>
         </View>
 
@@ -187,6 +223,8 @@ export default function Welcome() {
               ))}
               {'. '}
               <Text variant="caption" tone="action" accessibilityRole="link" onPress={() => Linking.openURL('https://creativecommons.org/licenses/by/2.0/')}>CC BY 2.0</Text>
+              {'. תמונת הפתיחה: '}
+              <Text variant="caption" tone="action" accessibilityRole="link" onPress={() => Linking.openURL('https://commons.wikimedia.org/wiki/Category:Images_from_Unsplash')}>Unsplash, CC0</Text>
             </Text>
           </View>
         </View>

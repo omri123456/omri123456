@@ -5,16 +5,18 @@ import { Text } from './Text';
 import { useColors, useWide } from './theme';
 import { radius, space } from './tokens';
 
-export function Screen({ title, overline, trailing, wide, children }: { title?: string; overline?: string; trailing?: ReactNode; wide?: boolean; children: ReactNode }) {
+/** `banner` takes the place of the title: a picture from edge to edge, with the title on it. */
+export function Screen({ title, overline, trailing, wide, banner, children }: { title?: string; overline?: string; trailing?: ReactNode; wide?: boolean; banner?: ReactNode; children: ReactNode }) {
   const c = useColors();
   const isWide = useWide();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
       style={{ backgroundColor: c.bg }}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + (isWide ? 104 : space.xl), paddingBottom: insets.bottom + (Platform.OS === 'web' ? 128 : space.xxl) }]}
+      contentContainerStyle={[styles.content, { paddingTop: banner ? 0 : insets.top + (isWide ? 104 : space.xl), paddingBottom: insets.bottom + (Platform.OS === 'web' ? 128 : space.xxl) }]}
       keyboardShouldPersistTaps="handled"
     >
+      {banner ? <View style={{ marginHorizontal: -space.lg, marginBottom: space.xl }}>{banner}</View> : null}
       <View style={[styles.inner, wide && { maxWidth: 1040 }]}>
         {title ? (
           <View style={styles.titleRow}>

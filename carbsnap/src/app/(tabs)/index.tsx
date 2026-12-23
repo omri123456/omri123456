@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable } from 'react-native';
 import { DemoBanner } from '../../features/demo/DemoBanner';
+import { DayBanner } from '../../features/home/DayBanner';
 import { ChildHome } from '../../features/home/ChildHome';
 import { ParentHome } from '../../features/home/ParentHome';
 import { SyncNote } from '../../features/home/SyncNote';
@@ -23,16 +24,16 @@ export default function Today() {
   }, []);
   const name = state.profile?.displayName?.trim();
 
+  const settings = (
+    <Pressable accessibilityRole="button" accessibilityLabel="פרופיל והגדרות" onPress={() => router.push('/settings')}
+      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="settings" color={c.text} size={22} />
+    </Pressable>
+  );
+
   return (
-    <Screen wide={audience !== 'child'}
-      overline={new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}
-      title={audience === 'child' ? (name ? `היי ${name}` : 'היי') : audience === 'parent' && name ? `היום של ${name}` : 'היום'}
-      trailing={audience === 'child' ? undefined : (
-        <Pressable accessibilityRole="button" accessibilityLabel="פרופיל והגדרות" onPress={() => router.push('/settings')}
-          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="settings" color={c.text} size={22} />
-        </Pressable>
-      )}
+    <Screen wide={audience !== 'child'} title={audience === 'child' ? (name ? `היי ${name}` : 'היי') : undefined}
+      banner={audience === 'child' ? undefined : <DayBanner title={audience === 'parent' && name ? `היום של ${name}` : 'היום'} trailing={settings} />}
     >
       <DemoBanner />
       <SyncNote />

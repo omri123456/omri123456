@@ -24,7 +24,7 @@ export interface MealRow {
   data: Record<string, unknown>;
 }
 export interface ApprovalRow { meal_id: string; units: number; carbs: number; calculated: number | null; approved_at: string }
-export interface InsulinRow { meal_id: string; meal_units: number | null; correction_units: number | null; given_at: string }
+export interface InsulinRow { meal_id: string; meal_units: number | null; correction_units: number | null; given_at: string; logged_by?: string | null }
 export interface Snapshot {
   patient: { id: string; display_name: string; clinic: ClinicVisit | null; rev: number; owner_id: string };
   members: Member[];
@@ -37,7 +37,7 @@ export interface Snapshot {
 
 /** Approvals and insulin are left out on purpose: they reach the server only through its own checked functions. */
 export function mealToRow(patientId: string, m: Meal) {
-  const { id, eatenAt, totalCarbs, bgBefore, photoUri, dose: _d, mealInsulin: _m, correctionInsulin: _c, insulinGivenAt: _g, ...rest } = m;
+  const { id, eatenAt, totalCarbs, bgBefore, photoUri, dose: _d, mealInsulin: _m, correctionInsulin: _c, insulinGivenAt: _g, insulinLoggedBy: _b, ...rest } = m;
   return { patient_id: patientId, id, eaten_at: eatenAt, total_carbs: totalCarbs, bg_before: bgBefore, data: { ...rest, hasPhoto: !!photoUri } };
 }
 
@@ -55,6 +55,7 @@ export function rowToMeal(r: MealRow, a: ApprovalRow | undefined, i: InsulinRow 
     mealInsulin: i?.meal_units ?? null,
     correctionInsulin: i?.correction_units ?? null,
     insulinGivenAt: i?.given_at ?? null,
+    insulinLoggedBy: i?.logged_by ?? null,
   };
 }
 

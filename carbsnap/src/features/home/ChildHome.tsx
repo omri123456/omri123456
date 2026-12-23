@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
+import { DAYPART_PHOTOS, DAYPART_PHOTOS_TALL } from '../../demo/photos';
+import { daypart, NEXT_MEAL_HE } from '../../domain/daypart';
 import { doseStatus, givenUnits, openMeal } from '../../domain/dose';
-import { isLow } from '../../domain/glucose';
-import { readingNear } from '../../domain/glucoseCurve';
+import { currentLow } from '../../domain/mealLoop';
 import { useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
-import { Plate } from '../../ui/Plate';
+import { PhotoHero } from '../../ui/PhotoHero';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { useColors, useWide } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { ChildDose } from '../dose/ChildDose';
 import { LowAlert } from '../dose/LowAlert';
@@ -17,22 +18,23 @@ import { mealTitle } from '../meal/mealView';
 /** One big thing on the screen: take a photo, wait, inject, or done. */
 export function ChildHome() {
   const c = useColors();
+  const wide = useWide();
   const { state } = useStore();
   const now = new Date();
   const open = openMeal(state.meals, now);
   const justGiven = state.meals.find((m) => givenUnits(m) != null && m.insulinGivenAt && now.getTime() - new Date(m.insulinGivenAt).getTime() < 15 * 60000 && doseStatus(m, now) === 'given');
   const meal = open ?? justGiven ?? null;
-  const fresh = readingNear(state.readings, now, 15);
+  const part = daypart(now);
+  const low = currentLow(state.meals, state.readings, now);
 
   if (!meal) {
     return (
       <View style={{ gap: space.xl }}>
-        {isLow(fresh?.mgdl ?? null) ? <LowAlert mgdl={fresh!.mgdl} unit={state.settings!.glucoseUnit} /> : null}
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.xl, paddingVertical: 40, gap: space.xxl }}>
-          <View style={{ alignItems: 'center' }}><Plate items={[]} total={0} size={220} bare /></View>
-          <Text variant="hero" align="center">מה אוכלים?</Text>
+        {low != null ? <LowAlert mgdl={low} unit={state.settings!.glucoseUnit} /> : null}
+        <PhotoHero source={(wide ? DAYPART_PHOTOS : DAYPART_PHOTOS_TALL)[part]} height={wide ? 560 : 500}>
+          <Text variant="hero" align="center" accessibilityRole="header" style={{ fontSize: 36, lineHeight: 42 }}>{NEXT_MEAL_HE[part]}</Text>
           <Button large icon="camera" label="צילום הצלחת" onPress={() => router.push('/capture')} />
-        </View>
+        </PhotoHero>
       </View>
     );
   }

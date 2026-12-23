@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SOURCE_LABEL_HE } from '../../data/catalog';
 import { TAG_LABELS_HE } from '../../domain/clinicExport';
-import { givenUnits, openMeal } from '../../domain/dose';
+import { givenUnits } from '../../domain/dose';
+import { mealLoop } from '../../domain/mealLoop';
 import { formatDuration } from '../../domain/glucoseCurve';
 import { formatGlucose } from '../../domain/units';
 import { MealHero } from '../../features/meal/MealHero';
@@ -13,7 +14,10 @@ import { useAudience, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { GlucoseValue } from '../../ui/GlucoseValue';
 import { Divider, Row, Screen, Section } from '../../ui/Layout';
-import { AdultDose } from '../../features/dose/AdultDose';
+import { LoopSteps } from '../../features/loop/LoopSteps';
+import { lateText, loggedBy, loopText } from '../../features/loop/loopText';
+import { MealAction, mealNeedsAdult } from '../../features/loop/MealAction';
+import { useLoopContext } from '../../features/loop/useLoop';
 import { ChildDose } from '../../features/dose/ChildDose';
 import { PlateLegend } from '../../ui/Plate';
 import { ResponseChart } from '../../ui/ResponseChart';
@@ -34,6 +38,7 @@ export default function MealScreen() {
   const audience = useAudience();
   const [editing, setEditing] = useState(edit === '1');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const ctx = useLoopContext(new Date());
 
   if (!meal) {
     return (
@@ -52,7 +57,11 @@ export default function MealScreen() {
     );
   }
 
-  const isOpen = openMeal([meal], new Date()) != null;
+  const loop = mealLoop(meal, ctx);
+  const child = state.profile?.displayName?.trim() || 'הילד/ה';
+  const words = loopText(loop, { name: child, self: audience === 'adult' }, unit);
+  const late = lateText(loop);
+  const by = loggedBy(meal, state.members, state.link?.userId, child);
   const showGlucose = state.profile?.showGlucose !== false;
   const pts = mealCurve(meal, state.readings);
   const stats = mealStats(meal, state.readings);
@@ -64,7 +73,16 @@ export default function MealScreen() {
             <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={280} />
             <PlateLegend items={meal.items} names={(i) => shortName(i.nameHe)} />
             <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />
-            {audience === 'child' ? <ChildDose meal={meal} /> : isOpen || givenUnits(meal) != null ? <AdultDose key={`${meal.id}-${meal.totalCarbs}`} meal={meal} self={audience === 'adult'} /> : <Text tone="secondary">לא נרשם אינסולין לארוחה הזו.</Text>}
+            {audience === 'child' ? <ChildDose meal={meal} /> : (
+              <View style={{ gap: space.xl }}>
+                <View style={{ gap: 4 }}>
+                  <Text variant="title" align="center" accessibilityRole="header">{words.title}</Text>
+                  {[words.text, by, late].filter(Boolean).map((t) => <Text key={t} tone="secondary" align="center" numeric>{t}</Text>)}
+                </View>
+                <LoopSteps meal={meal} loop={loop} unit={unit} />
+                {mealNeedsAdult(loop, meal) ? <MealAction meal={meal} loop={loop} self={audience === 'adult'} /> : null}
+              </View>
+            )}
           </View>
 
           {showGlucose && pts.length > 0 ? (

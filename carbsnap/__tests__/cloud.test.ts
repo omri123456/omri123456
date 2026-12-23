@@ -12,7 +12,7 @@ const asRow = (m: Meal) => mealToRow('p', m) as unknown as MealRow;
 
 describe('meals on the server', () => {
   it('come back as they were sent', () => {
-    expect(rowToMeal(asRow(meal()), undefined, undefined)).toEqual({ ...meal(), photoUri: undefined });
+    expect(rowToMeal(asRow(meal()), undefined, undefined)).toEqual({ ...meal(), photoUri: undefined, insulinLoggedBy: null });
   });
   it('never carry insulin or an approval, whichever phone sends them', () => {
     const row = JSON.stringify(mealToRow('p', meal({ mealInsulin: 4, correctionInsulin: 1, insulinGivenAt: 'z', dose: { units: 4, carbs: 60, calculated: 4, approvedAt: 'z' }, photoUri: 'data:image/png;base64,AA' })));

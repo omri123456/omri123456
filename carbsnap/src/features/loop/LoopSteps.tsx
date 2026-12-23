@@ -1,0 +1,51 @@
+import { View } from 'react-native';
+import { isLow } from '../../domain/glucose';
+import type { MealLoop } from '../../domain/mealLoop';
+import type { GlucoseUnit, Meal } from '../../domain/types';
+import { formatGlucose } from '../../domain/units';
+import { Icon, type IconName } from '../../ui/Icon';
+import { Text } from '../../ui/Text';
+import { useColors } from '../../ui/theme';
+import { timeLabel } from '../meal/mealView';
+
+type Mark = 'done' | 'low' | 'now' | 'later' | 'skipped';
+interface Step { mark: Mark; icon: IconName; label: string; value: string }
+
+/** Eaten, injected, glucose after. A filled circle is done, a ring is the step the meal is at, a dashed one comes later. */
+export function LoopSteps({ meal, loop, unit }: { meal: Meal; loop: MealLoop; unit: GlucoseUnit }) {
+  const c = useColors();
+  const { insulin, after } = loop;
+  const steps: Step[] = [{ mark: 'done', icon: 'plate', label: 'נאכל', value: timeLabel(meal.eatenAt) }];
+  steps.push(
+    insulin.state === 'given' ? { mark: 'done', icon: 'syringe', label: insulin.units ? 'הוזרק' : 'בלי אינסולין', value: insulin.units ? `${insulin.units} יח׳, ${timeLabel(insulin.at)}` : timeLabel(insulin.at) }
+    : insulin.state === 'none' ? { mark: 'skipped', icon: 'syringe', label: 'אינסולין', value: 'לא עכשיו' }
+    : { mark: 'now', icon: 'syringe', label: 'אינסולין', value: insulin.state === 'approved' ? 'אושר' : insulin.state === 'waiting' ? 'מחכה' : 'לא נרשם' },
+  );
+  if (after.state !== 'off') {
+    const known = after.state === 'known';
+    steps.push({
+      mark: known ? (isLow(after.mgdl) ? 'low' : 'done') : after.state === 'due' ? 'now' : after.state === 'early' ? 'later' : 'skipped', icon: 'clock', label: 'סוכר אחרי',
+      value: known ? formatGlucose(after.mgdl, unit) : after.state === 'due' ? 'עכשיו' : after.state === 'early' ? `מ-${timeLabel(after.from.toISOString())}` : 'לא נרשם',
+    });
+  }
+  return (
+    <View accessible accessibilityLabel={steps.map((s) => `${s.label}: ${s.value}`).join('. ')} style={{ flexDirection: 'row' }}>
+      {steps.map((s, i) => {
+        const done = s.mark === 'done';
+        return (
+          <View key={s.label} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+            {i > 0 ? <View style={{ position: 'absolute', top: 23, right: '-50%', width: '100%', paddingHorizontal: 32 }}><View style={{ height: 2, borderRadius: 1, backgroundColor: done ? c.inRange : c.separator }} /></View> : null}
+            <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2,
+              borderStyle: s.mark === 'later' || s.mark === 'skipped' ? 'dashed' : 'solid', borderColor: done ? c.inRange : s.mark === 'low' ? c.low : s.mark === 'now' ? c.action : c.separator, backgroundColor: done ? c.inRange : c.surface }}>
+              <Icon name={done ? 'check' : s.mark === 'low' ? 'alert' : s.icon} size={24} color={done ? '#FFFFFF' : s.mark === 'low' ? c.lowText : s.mark === 'now' ? c.actionText : c.textSecondary} />
+            </View>
+            <View>
+              <Text variant="subhead" align="center" style={{ fontWeight: '600' }}>{s.label}</Text>
+              <Text variant="footnote" tone="secondary" numeric align="center">{s.value}</Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}

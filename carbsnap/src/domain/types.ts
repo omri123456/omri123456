@@ -95,6 +95,8 @@ export interface Meal {
   bgAfterAt: string | null;
   dose?: ApprovedDose | null;
   insulinGivenAt?: string | null;
+  /** In a shared diary: the member whose phone logged the insulin. */
+  insulinLoggedBy?: string | null;
   tags: MealTag[];
   note: string;
 }

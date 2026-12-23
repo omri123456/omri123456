@@ -92,6 +92,14 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
     accept(r.units);
   };
 
+  /** Shown before any amount is approved: the plainest guard against giving the same dose twice. */
+  const previous = last && last.minutesAgo < (settings.insulinDurationHours || 4) * 60 ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <Icon name="clock" size={18} color={c.textSecondary} />
+      <Text variant="subhead" numeric style={{ flex: 1 }}>האינסולין הקודם: {last.units} יח׳, {last.minutesAgo < 1 ? 'ממש עכשיו' : `לפני ${formatDuration(last.minutesAgo)}`}</Text>
+    </View>
+  ) : null;
+
   const trouble = problem ? <Text variant="subhead" tone="low" align="center" accessibilityLiveRegion="polite">{problem}</Text> : null;
 
   if (status === 'approved') {
@@ -125,6 +133,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
         <Field label="סוכר עכשיו (לא חובה)" suffix={unit} keyboardType="decimal-pad" value={bgText} onChangeText={setBgText} error={badBg ? WHY.bad_bg : null} />
         {low != null ? null : (
           <View style={{ gap: space.md }}>
+            {previous}
             {confirming != null ? <Text variant="headline" tone="low" align="center">{confirming} יחידות זו כמות גבוהה. ללחוץ שוב רק אם היא נכונה.</Text> : null}
             {trouble}
             <Button haptic large disabled={busy || amount == null || badBg} onPress={submitTyped}
@@ -176,12 +185,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
         <Text tone="secondary">{WHY[calc.reason]}</Text>
       ) : null}
 
-      {last && last.minutesAgo < (settings.insulinDurationHours || 4) * 60 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Icon name="clock" size={18} color={c.textSecondary} />
-          <Text variant="subhead" numeric style={{ flex: 1 }}>האינסולין הקודם: {last.units} יח׳, {last.minutesAgo < 1 ? 'ממש עכשיו' : `לפני ${formatDuration(last.minutesAgo)}`}</Text>
-        </View>
-      ) : null}
+      {previous}
 
       {low != null ? null : (
         <>
