@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<title>CarbSnap, 30 seconds</title>
+<style>
+@font-face { font-family: Heebo; font-weight: 500; src: url(../node_modules/@expo-google-fonts/heebo/500Medium/Heebo_500Medium.ttf); }
+@font-face { font-family: Heebo; font-weight: 700; src: url(../node_modules/@expo-google-fonts/heebo/700Bold/Heebo_700Bold.ttf); }
+@font-face { font-family: Heebo; font-weight: 900; src: url(../node_modules/@expo-google-fonts/heebo/900Black/Heebo_900Black.ttf); }
+* { box-sizing: border-box; margin: 0; }
+body { background: #0B1433; overflow: hidden; font-family: Heebo; direction: rtl; }
+#stage, .scene, .fill { position: absolute; top: 0; left: 0; width: var(--w); height: var(--h); overflow: hidden; }
+.v { --w: 1080px; --h: 1920px; --big: 172px; }
+.h { --w: 1920px; --h: 1080px; --big: 158px; }
+canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+img.cover { width: 100%; height: 100%; object-fit: cover; }
+.abs { position: absolute; top: 0; left: 0; }
+/* Words: out of the way of the buttons that the social apps lay over a vertical film. */
+.txt { position: absolute; font-weight: 900; font-size: var(--big); line-height: 1.04; letter-spacing: -0.045em; }
+.v .txt { top: 236px; left: 40px; right: 40px; text-align: center; }
+.h .txt { top: 0; height: 100%; right: 120px; width: 900px; text-align: right; display: flex; flex-direction: column; justify-content: center; }
+.ln { display: block; overflow: hidden; padding: 0.06em 0.06em 0.12em; margin: -0.06em -0.06em -0.12em; white-space: nowrap; }
+.ln b { display: inline-block; font-weight: inherit; will-change: transform; }
+.sub .ln b { font-weight: 500; font-size: 50px; line-height: 1.35; letter-spacing: -0.01em; }
+.sub { display: block; margin-top: 34px; }
+.pill { position: absolute; top: 0; left: 0; border-radius: 999px; font-weight: 900; white-space: nowrap; }
+.tag { position: absolute; top: 0; left: 0; background: #fff; color: #0E1A3D; border-radius: 999px; padding: 18px 40px; font-weight: 700; font-size: 48px; display: flex; gap: 22px; box-shadow: 0 20px 50px -12px rgba(20,36,92,.35); white-space: nowrap; }
+.tag b { font-weight: 900; }
+.fine { position: absolute; font-size: 30px; font-weight: 500; line-height: 1.4; opacity: .85; }
+.v .fine { top: 172px; left: 60px; right: 60px; text-align: center; }
+.h .fine { bottom: 44px; right: 124px; left: 124px; text-align: right; }
+.sky { position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
+<script type="module" src="film.js"></script>
+</body>
+</html>

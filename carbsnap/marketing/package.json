@@ -1,0 +1,12 @@
+{
+  "name": "carbsnap-marketing",
+  "private": true,
+  "description": "Tools that make the ads. Separate from the app: nothing here is installed or shipped with it.",
+  "scripts": {
+    "film": "node render.cjs film",
+    "stills": "node render.cjs stills"
+  },
+  "devDependencies": {
+    "three": "^0.188.0"
+  }
+}
