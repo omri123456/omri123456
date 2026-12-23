@@ -12,7 +12,7 @@ import { Section } from '../../ui/Layout';
 import { usePhoto } from '../../ui/Photo';
 import { PlateLegend } from '../../ui/Plate';
 import { Text } from '../../ui/Text';
-import { useColors, useWide } from '../../ui/theme';
+import { lift, useColors, useWide } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { LowAlert } from '../dose/LowAlert';
 import { LoopSteps } from '../loop/LoopSteps';
@@ -63,12 +63,12 @@ export function ParentHome({ self }: { self: boolean }) {
       {low != null && !approving ? <LowAlert mgdl={low} unit={settings.glucoseUnit} /> : null}
 
       {!focus ? (
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xl }}>
+        <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xl }, lift(c, 2)]}>
           <Text variant="title" align="center" accessibilityRole="header">{NEXT_MEAL_HE[part]}</Text>
           <Button large icon="camera" label="צילום ארוחה" onPress={() => router.push('/capture')} />
         </View>
       ) : approving ? (
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xxl }}>
+        <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, padding: wide ? 40 : space.xl, gap: space.xxl }, lift(c, 2)]}>
           {details}
           {/* A low comes before the food: it is the first thing to read. */}
           <View style={wide ? { flexDirection: 'row', gap: 56 } : { flexDirection: low != null ? 'column-reverse' : 'column', gap: space.xxl }}>
@@ -87,7 +87,7 @@ export function ParentHome({ self }: { self: boolean }) {
           </View>
         </View>
       ) : (
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, overflow: 'hidden', flexDirection: wide ? 'row' : 'column' }}>
+        <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, overflow: 'hidden', flexDirection: wide ? 'row' : 'column' }, lift(c, 2)]}>
           <Image source={picture ?? DAYPART_PHOTOS[part]} resizeMode="cover" accessibilityIgnoresInvertColors accessibilityLabel={picture ? mealTitle(focus.meal) : undefined}
             style={wide ? { width: '44%', height: 'auto', minHeight: 460 } : { width: '100%', height: 260 }} />
           <View style={{ flex: wide ? 1 : undefined, justifyContent: 'center', padding: wide ? 40 : space.xl, gap: space.xl }}>

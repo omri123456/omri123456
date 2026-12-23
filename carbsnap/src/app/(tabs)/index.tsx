@@ -10,7 +10,8 @@ import { useAudience, useStore } from '../../store/store';
 import { Icon } from '../../ui/Icon';
 import { Screen } from '../../ui/Layout';
 import { Segmented } from '../../ui/Segmented';
-import { useColors } from '../../ui/theme';
+import { Burst, justNow } from '../../ui/motion';
+import { lift, useColors } from '../../ui/theme';
 
 export default function Today() {
   const c = useColors();
@@ -26,7 +27,7 @@ export default function Today() {
 
   const settings = (
     <Pressable accessibilityRole="button" accessibilityLabel="פרופיל והגדרות" onPress={() => router.push('/settings')}
-      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+      style={[{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }, lift(c)]}>
       <Icon name="settings" color={c.text} size={22} />
     </Pressable>
   );
@@ -35,6 +36,8 @@ export default function Today() {
     <Screen wide={audience !== 'child'} title={audience === 'child' ? (name ? `היי ${name}` : 'היי') : undefined}
       banner={audience === 'child' ? undefined : <DayBanner title={audience === 'parent' && name ? `היום של ${name}` : 'היום'} trailing={settings} />}
     >
+      {/* The diary was opened a moment ago. */}
+      <Burst on={!state.isDemo && justNow(state.profile?.disclaimerAcceptedAt)} />
       <DemoBanner />
       <SyncNote />
       {audience !== 'adult' && !state.link ? (

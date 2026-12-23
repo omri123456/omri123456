@@ -1,15 +1,15 @@
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 import { LOW_CONFIDENCE, summarize } from '../../domain/carbMath';
 import { setGrams, type PlateDraft } from '../../domain/plateDraft';
 import type { MealItem } from '../../domain/types';
 import { ltr } from '../../ui/bidi';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
-import { Turn, useCount } from '../../ui/motion';
+import { Loader } from '../../ui/Logo';
+import { useCount } from '../../ui/motion';
 import { carbShares, Plate } from '../../ui/Plate';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { lift, useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { nameOf } from './replies';
 
@@ -31,14 +31,12 @@ export function PlateCard({ draft, photo, looking, locked, onChange, onEdit }: {
   const empty = !draft.items.length && !draft.unmatched.length;
 
   return (
-    <View pointerEvents={locked ? 'none' : 'auto'} style={[styles.card, { backgroundColor: c.surface }]}>
+    <View pointerEvents={locked ? 'none' : 'auto'} style={[styles.card, { backgroundColor: c.surface }, lift(c, 2)]}>
       <View style={styles.hero}>
         <View>
           <Plate items={draft.items} total={s.total} photoUri={photo} size={size} bare />
           {looking ? (
-            <Turn style={StyleSheet.absoluteFill as ViewStyle}>
-              <Svg width={size} height={size}><Circle cx={size / 2} cy={size / 2} r={size * 0.47} stroke={c.carb1} strokeWidth={size * 0.06} strokeLinecap="round" fill="none" strokeDasharray={`${size * 0.7} ${size * 4}`} /></Svg>
-            </Turn>
+            <View style={StyleSheet.absoluteFill as ViewStyle}><Loader size={size} /></View>
           ) : null}
         </View>
         <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
@@ -109,7 +107,7 @@ export function PlateCard({ draft, photo, looking, locked, onChange, onEdit }: {
 const styles = StyleSheet.create({
   card: { borderRadius: radius.xl, paddingHorizontal: 20, paddingTop: 20, paddingBottom: space.xs },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingBottom: 18 },
-  number: { fontSize: 72, lineHeight: 76, fontWeight: '600', letterSpacing: -2.5 },
+  number: { fontSize: 72, lineHeight: 76, fontWeight: '800', letterSpacing: -2.5 },
   item: { borderTopWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52 },
   stepper: { flexDirection: 'row', alignItems: 'center' },

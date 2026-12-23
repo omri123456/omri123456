@@ -1,6 +1,8 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { daypart } from '../../domain/daypart';
 import { openMeal } from '../../domain/dose';
 import type { Meal } from '../../domain/types';
 import { DemoBanner } from '../../features/demo/DemoBanner';
@@ -15,8 +17,11 @@ import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { Row, Screen } from '../../ui/Layout';
+import { Mark } from '../../ui/Logo';
+import { Turn, usePress } from '../../ui/motion';
+import { Sky } from '../../ui/Sky';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { lift, useColors, useSky } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 
 type Stage = { at: 'shoot' } | { at: 'talk'; start: TalkStart } | { at: 'edit'; photo?: string; from?: Recognized; note?: string };
@@ -27,6 +32,9 @@ export default function Capture() {
   const { state } = useStore();
   const audience = useAudience();
   const navigation = useNavigation();
+  const part = daypart(new Date());
+  const { c: onSky } = useSky(part);
+  const shutter = usePress(0.88);
   const [stage, setStage] = useState<Stage>({ at: 'shoot' });
   const [available, setAvailable] = useState<boolean | null>(null);
   const [key, setKey] = useState(0);
@@ -77,21 +85,28 @@ export default function Capture() {
   return (
     <Screen title="מה אוכלים?">
       <DemoBanner />
-      <View style={[styles.finder, { backgroundColor: '#111113' }]}>
-        {(['tr', 'tl', 'br', 'bl'] as const).map((k) => (
-          <View key={k} style={[styles.corner, styles[k]]} />
-        ))}
-        <Text variant="title2" align="center" style={{ color: '#FFFFFF' }}>מצלמים את הצלחת מלמעלה</Text>
-        <Text variant="subhead" align="center" style={{ color: 'rgba(255,255,255,0.7)' }}>כל הצלחת בתוך המסגרת, באור טוב</Text>
+      <View style={[styles.finder, lift(c, 2)]}>
+        <Sky part={part} />
+        {/* The place for the plate: the ring that will hold the answer, still empty. */}
+        <View style={styles.ring}>
+          <Turn slow style={StyleSheet.absoluteFill as object}>
+            <Svg width="100%" height="100%" viewBox="0 0 100 100"><Circle cx={50} cy={50} r={48} fill="none" stroke={onSky.text} strokeOpacity={0.55} strokeWidth={0.9} strokeDasharray="3.2 2.8" strokeLinecap="round" /></Svg>
+          </Turn>
+          <Text variant="title2" align="center" style={{ color: onSky.text }}>מצלמים את הצלחת{'\n'}מלמעלה</Text>
+          <Text variant="subhead" align="center" style={{ color: onSky.text }}>כל הצלחת בתוך העיגול, באור טוב</Text>
+        </View>
         <View style={styles.controls}>
-          <Pressable accessibilityRole="button" accessibilityLabel="בחירה מהגלריה" onPress={() => shoot('library')} style={styles.side}>
-            <Icon name="gallery" size={26} color="#FFFFFF" />
+          <Pressable accessibilityRole="button" accessibilityLabel="בחירה מהגלריה" onPress={() => shoot('library')} style={[styles.side, { backgroundColor: c.surface }, lift(c)]}>
+            <Icon name="gallery" size={26} color={c.text} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="צילום הצלחת" onPress={() => shoot('camera')} style={styles.shutter}>
-            <View style={styles.shutterInner} />
+          <Pressable accessibilityRole="button" accessibilityLabel="צילום הצלחת" onPress={() => shoot('camera')} onPressIn={shutter.onPressIn} onPressOut={shutter.onPressOut}>
+            <Animated.View style={[styles.shutter, { backgroundColor: c.surface, transform: [{ scale: shutter.value }] }, lift(c, 2)]}>
+              <Mark size={96} />
+              <View style={styles.shutterIcon}><Icon name="camera" size={30} color={c.text} /></View>
+            </Animated.View>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="בלי תמונה" onPress={() => setStage({ at: 'edit' })} style={styles.side}>
-            <Icon name="search" size={26} color="#FFFFFF" />
+          <Pressable accessibilityRole="button" accessibilityLabel="בלי תמונה" onPress={() => setStage({ at: 'edit' })} style={[styles.side, { backgroundColor: c.surface }, lift(c)]}>
+            <Icon name="search" size={26} color={c.text} />
           </Pressable>
         </View>
       </View>
@@ -115,17 +130,12 @@ export default function Capture() {
   );
 }
 
-const CORNER = 28;
 const styles = StyleSheet.create({
-  finder: { borderRadius: radius.xl, height: 420, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xl, overflow: 'hidden' },
-  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: 'rgba(255,255,255,0.8)' },
-  tr: { top: 24, right: 24, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 10 },
-  tl: { top: 24, left: 24, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 10 },
-  br: { bottom: 120, right: 24, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 10 },
-  bl: { bottom: 120, left: 24, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 10 },
-  controls: { position: 'absolute', bottom: 24, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
-  side: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#FFFFFF' },
+  finder: { borderRadius: radius.xl, alignItems: 'center', gap: 28, padding: space.xl, paddingTop: 28, overflow: 'hidden' },
+  ring: { width: '100%', maxWidth: 290, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingHorizontal: 36 },
+  controls: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
+  side: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  shutter: { width: 104, height: 104, borderRadius: 52, alignItems: 'center', justifyContent: 'center' },
+  shutterIcon: { position: 'absolute' },
   note: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md },
 });

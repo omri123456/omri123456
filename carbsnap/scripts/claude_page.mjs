@@ -91,6 +91,8 @@ for (const f of scripts) {
 for (const f of media) copyFileSync(path.join(from, f), path.join(to, names.get(f)));
 
 const page = readFileSync(path.join(from, 'index.html'), 'utf8');
+const ring = /<div id="root">([\s\S]*?)<\/div>/.exec(page)[1];
+const bootCss = page.slice(page.indexOf('.boot {'), page.indexOf('</style>'));
 const entry = [...page.matchAll(/<script src="\/([^"]+)" defer><\/script>/g)].map((m) => names.get(m[1]));
 if (entry.length < 1 || entry.some((e) => !e)) throw new Error('index.html changed: the scripts were not found');
 writeFileSync(path.join(to, 'index.html'), `<!DOCTYPE html>
@@ -98,19 +100,19 @@ writeFileSync(path.join(to, 'index.html'), `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>CarbSnap</title>
-<meta name="claude:search" content="Hebrew carb counting app. Pick or take a photo of a meal, and see each food, its weight and its carbohydrates as a number with a range, with values from the Israeli food database. Includes a meal diary, a parent and child view, and a report for a clinic visit. Clean white design with large type and food photos.">
+<meta name="claude:search" content="Hebrew carb counting app. Pick or take a photo of a meal, and see each food, its weight and its carbohydrates as a number with a range, with values from the Israeli food database. Includes a meal diary, a parent and child view, and a report for a clinic visit. Ring shaped logo, warm light that follows the hour of the day, large type and food photos.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root { color-scheme: light dark; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 html, body { height: 100%; }
-body { margin: 0; overflow: hidden; background: light-dark(#ffffff, #000000); }
+body { margin: 0; overflow: hidden; background: light-dark(#F3F6FD, #070C1C); }
 #root { display: flex; height: 100%; flex: 1; }
-</style>
+${bootCss}</style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root">${ring}</div>
 <script>(${boot})();</script>
 ${entry.map((e) => `<script src="${e}" defer></script>`).join('\n')}
 </body>

@@ -1,8 +1,9 @@
-import { createElement } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { createElement, type ReactNode } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { Icon } from './Icon';
+import { Pop, usePress } from './motion';
 import { Text } from './Text';
-import { useColors } from './theme';
+import { lift, useColors } from './theme';
 import { fontFamily, radius, space, touch, type } from './tokens';
 
 interface Props {
@@ -91,16 +92,19 @@ export function Field({ label, value, onChangeText, placeholder, suffix, error, 
 }
 
 /** One of a few large options, for a choice that shapes everything after it. */
-export function Choice({ title, text, selected, onPress }: { title: string; text: string; selected: boolean; onPress: () => void }) {
+export function Choice({ title, text, selected, picture, onPress }: { title: string; text: string; selected: boolean; picture?: ReactNode; onPress: () => void }) {
   const c = useColors();
+  const press = usePress();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={`${title}. ${text}`} onPress={onPress}
-      style={[styles.choice, { backgroundColor: c.surface, borderColor: selected ? c.action : c.surface }]}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={`${title}. ${text}`} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
+      <Animated.View style={[styles.choice, { backgroundColor: c.surface, borderColor: selected ? c.action : c.surface, transform: [{ scale: press.value }] }, lift(c, selected ? 3 : 1)]}>
+      {picture}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="title2">{title}</Text>
         <Text tone="secondary">{text}</Text>
       </View>
-      <View style={{ width: 26 }}>{selected ? <Icon name="check" size={26} color={c.actionText} /> : null}</View>
+      <View style={{ width: 32 }}>{selected ? <Pop style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={20} color={c.onAction} /></Pop> : null}</View>
+      </Animated.View>
     </Pressable>
   );
 }

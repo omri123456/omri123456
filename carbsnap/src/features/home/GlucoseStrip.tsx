@@ -6,7 +6,7 @@ import { formatGlucose } from '../../domain/units';
 import { DayChart, trendOf } from '../../ui/DayChart';
 import { BAND_LABEL_HE } from '../../ui/GlucoseValue';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { lift, useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 import { timeLabel } from '../meal/mealView';
 
@@ -22,7 +22,7 @@ export function GlucoseStrip({ readings, meals, now, unit }: { readings: Glucose
   if (!latest) return null;
   const trend = trendOf(today);
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.md }}>
+    <View style={[{ backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.md }, lift(c)]}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 }}>
         <Text variant="subhead" tone="secondary" style={{ flex: 1 }} numeric>סוכר ב-{timeLabel(latest.at)}</Text>
         <Text variant="headline" numeric>{formatGlucose(latest.mgdl, unit)}</Text>

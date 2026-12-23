@@ -23,7 +23,7 @@ import { LowAlert } from '../../features/dose/LowAlert';
 import { PlateLegend } from '../../ui/Plate';
 import { ResponseChart } from '../../ui/ResponseChart';
 import { Text } from '../../ui/Text';
-import { useColors } from '../../ui/theme';
+import { lift, useColors } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 
 function back() {
@@ -86,7 +86,7 @@ export default function MealScreen() {
 
   return (
     <Screen overline={`${slotLabel(meal.eatenAt)}, ${date}, ${timeLabel(meal.eatenAt)}`} title={mealTitle(meal)} trailing={<Button kind="plain" icon="back" label="חזרה" onPress={back} />}>
-          <View style={[styles.card, { backgroundColor: c.surface }]}>
+          <View style={[styles.card, { backgroundColor: c.surface }, lift(c, 2)]}>
             {/* A low comes before the food: it is the first thing to read. */}
             {low != null ? <>{action}{line}</> : null}
             <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={280} />
@@ -95,7 +95,7 @@ export default function MealScreen() {
           </View>
 
           {showGlucose && pts.length > 0 ? (
-          <View style={[styles.card, { backgroundColor: c.surface }]}>
+          <View style={[styles.card, { backgroundColor: c.surface }, lift(c, 2)]}>
             {pts.length > 0 ? (
               <>
                 <Text variant="headline">הסוכר ב-3 השעות שאחרי</Text>

@@ -4,11 +4,14 @@ import { View } from 'react-native';
 import { cloud } from '../cloud/client';
 import { DOSE_CALCULATION_FOR_ADULTS as CALC } from '../domain/bolus/featureFlags';
 import type { Role } from '../domain/types';
+import { Who } from '../features/profile/Who';
 import { SettingsForm } from '../features/profile/SettingsForm';
 import { useStore } from '../store/store';
 import { Button } from '../ui/Button';
 import { Chip, Choice, Field } from '../ui/Field';
 import { Screen, Section } from '../ui/Layout';
+import { Mark } from '../ui/Logo';
+import { Rise } from '../ui/motion';
 import { Text } from '../ui/Text';
 import { space } from '../ui/tokens';
 
@@ -20,9 +23,19 @@ export default function Start() {
   const [accepted, setAccepted] = useState(false);
   const [consent, setConsent] = useState(false);
 
+  const back = (to: () => void) => <Button kind="plain" icon="back" label="חזרה" onPress={to} />;
+  /** The ring fills with every answer; the diary opens when it is whole. */
+  const progress = (filled: number) => (
+    <View accessible accessibilityLabel={`${filled} מתוך 3 חלקים מוכנים`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <Mark size={52} filled={filled} />
+      <Text variant="subhead" tone="secondary" style={{ flex: 1 }}>{filled === 0 ? 'שלושה דברים קצרים, והיומן נפתח.' : filled === 1 ? 'עוד שניים.' : 'נשאר רק האחרון.'}</Text>
+    </View>
+  );
+
   if (step === 2 && role) {
     return (
-      <Screen key="medical" title="ההגדרות הרפואיות" trailing={<Button kind="plain" icon="back" label="חזרה" onPress={() => setStep(1)} />}>
+      <Screen key="medical" title="ההגדרות הרפואיות" trailing={back(() => setStep(1))}>
+        {progress(2)}
         <Text tone="secondary">
           {role === 'parent' ? `ההגדרות של ${name.trim() || 'הילד/ה'}, ` : ''}לפי מה שקבע הצוות המטפל. אפשר לשנות בכל זמן.
         </Text>
@@ -36,13 +49,14 @@ export default function Start() {
   }
 
   return (
-    <Screen key="who" title="מי מנהל את הסוכרת?" trailing={<Button kind="plain" icon="back" label="חזרה" onPress={() => router.replace('/welcome')} />}>
+    <Screen key="who" title="מי מנהל את הסוכרת?" trailing={back(() => router.replace('/welcome'))}>
+      {progress(!role ? 0 : accepted && consent ? 2 : 1)}
       <View style={{ gap: space.md }} accessibilityRole="radiogroup">
-        <Choice title="אני הורה" text="הילד או הילדה מצלמים, ואני מאשר/ת את הכמות." selected={role === 'parent'} onPress={() => setRole('parent')} />
-        <Choice title="אני, לעצמי" text="מגיל 18. מצלמים, רושמים, ורואים הכול במקום אחד." selected={role === 'adult'} onPress={() => setRole('adult')} />
+        <Choice picture={<Who two />} title="אני הורה" text="הילד או הילדה מצלמים, ואני מאשר/ת את הכמות." selected={role === 'parent'} onPress={() => setRole('parent')} />
+        <Choice picture={<Who two={false} />} title="אני, לעצמי" text="מגיל 18. מצלמים, רושמים, ורואים הכול במקום אחד." selected={role === 'adult'} onPress={() => setRole('adult')} />
       </View>
       {role ? (
-        <>
+        <Rise style={{ gap: space.xl }}>
           <Field label={role === 'parent' ? 'השם של הילד או הילדה' : 'השם שלך (לא חובה)'} value={name} onChangeText={setName} />
           <Section heading="לפני שמתחילים">
             <View style={{ gap: space.lg, alignItems: 'flex-start' }}>
@@ -55,7 +69,7 @@ export default function Start() {
             </View>
           </Section>
           <Button large label="המשך" disabled={!accepted || !consent} onPress={() => setStep(2)} />
-        </>
+        </Rise>
       ) : null}
       <Text variant="footnote" tone="secondary">מתחת לגיל 18? הורה פותח את היומן, ונותן קוד לחיבור הטלפון שלך.</Text>
     </Screen>

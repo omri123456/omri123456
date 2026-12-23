@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Rise } from './motion';
 import { Text } from './Text';
-import { useColors, useWide } from './theme';
+import { lift, useColors, useWide } from './theme';
 import { radius, space } from './tokens';
 
 /** `banner` takes the place of the title: a picture from edge to edge, with the title on it. */
@@ -16,8 +17,14 @@ export function Screen({ title, overline, trailing, wide, banner, children }: { 
       contentContainerStyle={[styles.content, { paddingTop: banner ? 0 : insets.top + (isWide ? 104 : space.xl), paddingBottom: insets.bottom + (Platform.OS === 'web' ? 128 : space.xxl) }]}
       keyboardShouldPersistTaps="handled"
     >
-      {banner ? <View style={{ marginHorizontal: -space.lg, marginBottom: space.xl }}>{banner}</View> : null}
-      <View style={[styles.inner, wide && { maxWidth: 1040 }]}>
+      {banner ? (
+        <View style={{ marginHorizontal: -space.lg }}>
+          {banner}
+          {/* The page is a sheet that lies on the picture. */}
+          <View style={{ height: radius.xl, marginTop: -radius.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, backgroundColor: c.bg }} />
+        </View>
+      ) : null}
+      <Rise style={{ ...styles.inner, ...(wide ? { maxWidth: 1040 } : null) }}>
         {title ? (
           <View style={styles.titleRow}>
             <View style={{ flexShrink: 1 }}>
@@ -30,7 +37,7 @@ export function Screen({ title, overline, trailing, wide, banner, children }: { 
           </View>
         ) : null}
         {children}
-      </View>
+      </Rise>
     </ScrollView>
   );
 }
@@ -45,7 +52,7 @@ export function Section({ heading, footer, children, style }: { heading?: string
           {heading}
         </Text>
       ) : null}
-      <View style={[styles.surface, { backgroundColor: c.surface }, style]}>{children}</View>
+      <View style={[styles.surface, { backgroundColor: c.surface }, lift(c), style]}>{children}</View>
       {footer ? (
         <Text variant="footnote" tone="secondary" style={styles.sectionFooter}>
           {footer}

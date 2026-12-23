@@ -1,9 +1,10 @@
 import { Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { MealItem } from '../domain/types';
+import { useDraw } from './motion';
 import { usePhoto } from './Photo';
 import { Text } from './Text';
-import { useColors } from './theme';
+import { lift, useColors } from './theme';
 
 /** Foods with at least 1 g of carbs, richest first, with the wheat step each one gets on the plate. */
 export function carbShares(items: Pick<MealItem, 'id' | 'grams' | 'carbsPer100g'>[]) {
@@ -24,9 +25,13 @@ export function Plate({ items, total, size, photoUri, label, bare }: { items: Me
   const r = (size - rim) / 2;
   const len = 2 * Math.PI * r;
   const shares = carbShares(items);
-  const gap = shares.length > 1 ? rim * 0.45 : 0;
+  // Rounded ends, like the logo, wherever every arc is long enough to have them.
+  const round = size >= 110 && shares.length > 1 && shares.every((s) => s.share * len > rim * 2);
+  const gap = shares.length > 1 ? (round ? rim * 1.4 : rim * 0.45) : 0;
+  const drawn = useDraw(1000, size >= 110) * len;
   const src = usePhoto(photoUri);
   const inner = size - rim * 2 - Math.max(5, size * 0.035);
+  const ceramic = Math.max(2, size * 0.022);
   const numSize = size * (total >= 100 ? 0.29 : 0.35);
   let offset = 0;
   return (
@@ -38,13 +43,13 @@ export function Plate({ items, total, size, photoUri, label, bare }: { items: Me
           offset += s.share * len;
           return (
             <Circle key={s.id} cx={size / 2} cy={size / 2} r={r} stroke={steps[s.step]} strokeWidth={rim} fill="none"
-              strokeDasharray={`${Math.max(1, s.share * len - gap)} ${len}`} strokeDashoffset={-start} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+              strokeLinecap={round ? 'round' : 'butt'} strokeDasharray={`${Math.max(0.01, Math.min(s.share * len - gap, (size >= 110 ? drawn : len) - start))} ${len}`} strokeDashoffset={-(start + (round ? gap / 2 : 0))} opacity={size < 110 || drawn > start ? 1 : 0} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
           );
         })}
       </Svg>
       {src ? (
-        <View style={{ position: 'absolute', width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden' }}>
-          <Image source={src} style={{ width: inner, height: inner }} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <View style={[{ position: 'absolute', width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', backgroundColor: '#FFFFFF', padding: ceramic }, size >= 110 && lift(c, 2)]}>
+          <Image source={src} style={{ width: inner - 2 * ceramic, height: inner - 2 * ceramic, borderRadius: inner / 2 }} resizeMode="cover" accessibilityIgnoresInvertColors />
         </View>
       ) : bare ? (
         <View style={{ position: 'absolute', width: inner, height: inner, borderRadius: inner / 2, backgroundColor: c.surfaceAlt, opacity: 0.5 }} />

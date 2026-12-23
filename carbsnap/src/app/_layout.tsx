@@ -5,6 +5,7 @@ import { loadWebFonts } from '../ui/fonts';
 import { I18nManager, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { firstScreen, StoreProvider, useStore } from '../store/store';
+import { Loader } from '../ui/Logo';
 import { useColors } from '../ui/theme';
 
 if (Platform.OS !== 'web' && !I18nManager.isRTL) {
@@ -19,7 +20,7 @@ function Gate() {
   useEffect(() => {
     if (!fonts) loadWebFonts().finally(() => setFonts(true));
   }, [fonts]);
-  if (!ready || !fonts) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  if (!ready || !fonts) return <View accessibilityLabel="נפתח" style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><Loader /></View>;
   const onboarded = !!state.profile && !!state.settings;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>

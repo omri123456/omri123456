@@ -10,6 +10,7 @@ import { useIsFresh, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { Text } from '../../ui/Text';
+import { Burst, justNow, Pop } from '../../ui/motion';
 import { useColors } from '../../ui/theme';
 import { space } from '../../ui/tokens';
 import { timeLabel } from '../meal/mealView';
@@ -28,7 +29,8 @@ export function ChildDose({ meal }: { meal: Meal }) {
   if (status === 'given') {
     return (
       <View style={{ alignItems: 'center', gap: space.sm }}>
-        <Icon name="check" size={44} color={c.inRangeText} />
+        <Burst on={justNow(meal.insulinGivenAt)} />
+        <Pop style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.inRange, alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={40} color="#FFFFFF" /></Pop>
         <Text variant="title2" align="center" numeric>{givenUnits(meal) === 0 ? 'נרשם' : `נרשמו ${givenUnits(meal)} יחידות`}{meal.insulinGivenAt ? ` ב-${timeLabel(meal.insulinGivenAt)}` : ''}</Text>
         {state.outbox.some((o) => o.key === mealKey(meal.id)) ? <Text tone="secondary" align="center">שמור בטלפון. ההורים יראו את זה כשיחזור החיבור.</Text> : null}
       </View>

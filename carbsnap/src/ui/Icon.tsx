@@ -1,12 +1,20 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { brand } from './tokens';
 
 export type IconName = 'today' | 'camera' | 'log' | 'family' | 'mic' | 'plus' | 'close' | 'alert' | 'check' | 'arrowUp' | 'arrowDown' | 'chevron' | 'back' | 'settings' | 'export' | 'plate' | 'gallery' | 'trendFlat' | 'trendUpSlight' | 'trendDownSlight' | 'person' | 'search' | 'bolt' | 'syringe' | 'clock' | 'minus';
 
-/** Simple stroke icons (24×24). Decorative unless the caller gives an accessibility label. */
-export function Icon({ name, size = 24, color }: { name: IconName; size?: number; color: string }) {
-  const p = { stroke: color, strokeWidth: 1.8, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+/** Stroke icons (24×24) with a yolk behind the part that matters when `accent` is on. Decorative: the caller gives the label. */
+export function Icon({ name, size = 24, color, accent }: { name: IconName; size?: number; color: string; accent?: boolean }) {
+  const p = { stroke: color, strokeWidth: 2, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
+      {accent && name === 'today' && <Path d="M3.5 10h17v7.5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z" fill={brand.yolk} />}
+      {accent && name === 'camera' && <Circle cx={12} cy={12.8} r={3.6} fill={brand.yolk} />}
+      {accent && name === 'log' && <Rect x={3} y={9} width={18} height={6} rx={3} fill={brand.yolk} />}
+      {accent && name === 'family' && (<><Circle cx={9} cy={8} r={3} fill={brand.yolk} /><Circle cx={17} cy={9.5} r={2.3} fill={brand.yolk} /></>)}
+      {accent && name === 'plate' && <Circle cx={12} cy={12} r={4.5} fill={brand.yolk} />}
+      {accent && name === 'clock' && <Path d="M12 12V3.5A8.5 8.5 0 0 1 19.4 16.2z" fill={brand.yolk} />}
+      {accent && name === 'syringe' && <Path d="M15 6l3 3-9 9H6v-3z" fill={brand.yolk} />}
       {name === 'today' && (<><Rect x={3.5} y={5} width={17} height={15.5} rx={3} {...p} /><Path d="M3.5 10h17M8 3v4M16 3v4" {...p} /></>)}
       {name === 'camera' && (<><Path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" {...p} /><Circle cx={12} cy={12.8} r={3.6} {...p} /></>)}
       {name === 'log' && <Path d="M5 6h14M5 12h14M5 18h9" {...p} />}
