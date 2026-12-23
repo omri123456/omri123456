@@ -150,7 +150,7 @@ __tests__/     Jest
 
 ```
 cd marketing && npm install
-node render.cjs film      # שתי הגרסאות, כ-6 דקות לכל אחת
+node render.cjs film      # שתי הגרסאות, כמה דקות לכל אחת
 node render.cjs stills    # התמונות
 node render.cjs doc       # המסמך
 ```
