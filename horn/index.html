@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<title>מאיפה צפרו</title>
+<meta name="claude:search" content="Hebrew prototype of an in-car horn locator. Drag a honking car around a top-down road and see the direction estimated from four simulated microphones, or detect car horns from a live microphone or an audio file. Road-sign blue display over an asphalt road scene. Also: car horn detector, sound direction finder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17191b);--ink:light-dark(#17191b,#f2f2f0);--soft:light-dark(#5b6064,#b3b8bb);--line:light-dark(#d5d8da,#3c4144);--sign:#0a56a8;--red:#d9291c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,Arial,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#road{background:#4a4e51;display:flex;justify-content:center}
+svg{display:block;width:100%;max-height:88vh;touch-action:pan-y}
+#src{cursor:grab;touch-action:none;outline:none}#src:focus-visible rect{stroke:#fff;stroke-width:.25}
+.side{padding:clamp(20px,4vw,48px)}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 12px}h2{font-size:24px;line-height:1.2;margin:0 0 8px}
+p{margin:0 0 14px;max-width:62ch}.soft{color:var(--soft);font-size:15px}
+.sign{background:var(--sign);color:#fff;border:3px solid #fff;outline:3px solid var(--sign);border-radius:12px;padding:16px 20px;margin:20px 3px;font-size:clamp(24px,3.6vw,34px);font-weight:700;line-height:1.2;min-height:88px;display:flex;align-items:center;gap:16px}
+.sign svg{width:48px;flex:none}
+button,.file{font:500 17px Rubik,Arial,sans-serif;min-height:48px;padding:10px 22px;border-radius:10px;border:2px solid var(--ink);background:none;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
+.main{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,.file:focus-within{outline:3px solid var(--sign);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-block:14px}
+label.r{display:grid;grid-template-columns:9em 1fr;align-items:center;min-height:44px}input[type=range]{width:100%;accent-color:var(--sign);height:44px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.live{border-top:1px solid var(--line);padding:clamp(28px,4vw,56px) max(5vw,16px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+#strip{display:block;width:100%;height:150px;background:#2b2e30;border-radius:10px}
+ul{margin:0;padding-inline-start:20px;max-width:62ch}li{margin-bottom:8px}
+@media(max-width:640px){main,.live{grid-template-columns:minmax(0,1fr)}#road svg{max-height:62vh}}
+</style></head><body>
+<main>
+<div class="side">
+<h1>מאיפה צפרו?</h1>
+<p>גררו את הרכב האדום ולחצו על הצופר. המערכת לא יודעת איפה הוא: היא מחשבת את הכיוון רק מהפרשי הזמן בין ארבעה מיקרופונים מדומים בפינות הרכב הכחול.</p>
+<div class="sign" role="status"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path id="arrow" d="M0-11L8 0H3V11H-3V0H-8Z" fill="#fff"/></svg><span id="say">ממתין לצפירה</span></div>
+<div class="row"><button class="main" id="honk">צפירה</button><button id="rand">צפירה ממקום אקראי</button></div>
+<label class="r" for="noise">רעש כביש<input type="range" id="noise" min="0" max="30" value="10"></label>
+<label class="r" for="echo">הדים מקירות<input type="range" id="echo" min="0" max="90" value="40"></label>
+<p class="soft" id="stat"></p>
+</div>
+<div id="road"><svg id="map" viewBox="-11 -14 22 28" role="group" aria-label="כביש במבט מלמעלה">
+<rect x="-11" y="-14" width="2" height="28" fill="#b9b2a6"/><rect x="9" y="-14" width="2" height="28" fill="#b9b2a6"/>
+<path d="M-3-14V14M3-14V14" stroke="#fff" stroke-width=".18" stroke-dasharray="2 2"/><path d="M-8.7-14V14M8.7-14V14" stroke="#fff" stroke-width=".15"/>
+<path id="beam" fill="#fff" opacity="0"/>
+<g><rect x="-.9" y="-2.2" width="1.8" height="4.4" rx=".55" fill="#3c8fe6"/><path d="M-.7-1L-.55-.1H.55L.7-1Q0-1.4-.7-1ZM-.6 1.6L-.5 1H.5L.6 1.6Z" fill="#16324d"/><g fill="#fff"><circle cx="-.9" cy="-2.2" r=".22"/><circle cx=".9" cy="-2.2" r=".22"/><circle cx="-.9" cy="2.2" r=".22"/><circle cx=".9" cy="2.2" r=".22"/></g></g>
+<g id="src" tabindex="0" role="button" aria-label="הרכב הצופר, אפשר להזיז עם החצים"><circle r="3" fill="transparent"/><rect x="-.9" y="-2.2" width="1.8" height="4.4" rx=".55" fill="#d9291c"/><path d="M-.7-1L-.55-.1H.55L.7-1Q0-1.4-.7-1ZM-.6 1.6L-.5 1H.5L.6 1.6Z" fill="#4d0f0a"/></g>
+</svg></div>
+</main>
+<section class="live">
+<div><h2>זיהוי צפירה אמיתית</h2>
+<p>הפעילו מיקרופון או בחרו הקלטה. כאן מזוהה רק אם יש צפירה, בלי כיוון, כי יש מיקרופון אחד. הקול מנותח בדפדפן ולא נשמר.</p>
+<div class="row"><button id="mic">הפעלת מיקרופון</button><label class="file">בחירת קובץ קול<input type="file" id="file" accept="audio/*,video/*"></label></div>
+<div class="sign" role="status"><span id="heard">לא מקשיב</span></div>
+<canvas id="strip" role="img" aria-label="מידת הדמיון לצפירה לאורך זמן"></canvas>
+<p class="soft">גובה העמודה הוא הדמיון לצפירה. אדום: מעל סף הזיהוי.</p></div>
+<div><h2>כמה זה מדויק כרגע</h2>
+<ul><li>זוהו 38 מתוך 40 הקלטות של צפירות שהמודל לא התאמן עליהן.</li>
+<li>אזעקת שווא ב־34 מתוך 1,959 הקלטות של קולות אחרים, בעיקר סירנות, בכי תינוק וכבשים.</li>
+<li>הכיוון היה נכון (עד 22.5 מעלות) ב־83% מהצפירות בהדמיה עם רעש והדים בינוניים. בהדים חזקים: 66%.</li>
+<li>הכיוון נבדק רק בהדמיה, שלא כוללת את חסימת הקול על ידי גוף הרכב. דיבור ומוזיקה כמעט לא נבדקו.</li></ul>
+<p class="soft" style="margin-top:16px">אב־טיפוס לניסוי, לא לשימוש בזמן נהיגה. המודל אומן על מאגר ESC-50, לשימוש לא מסחרי.</p></div>
+</section>
+<script src="horn-core.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), SR = 16000, THR = 0.7;
+const mics = [[-.9, 2.2], [.9, 2.2], [-.9, -2.2], [.9, -2.2]];
+const names = ['מלפנים', 'מלפנים מימין', 'מימין', 'מאחור מימין', 'מאחור', 'מאחור משמאל', 'משמאל', 'מלפנים משמאל'];
+const horn = Horn.synth(SR, .9);
+const model = fetch('model.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); });
+model.catch(() => { $('heard').textContent = 'המודל לא נטען, רעננו את הדף'; });
+let pos = { x: 5.5, y: -8 }, ctx; // map metres, y down
+const audio = () => { ctx ??= new AudioContext(); ctx.resume(); return ctx; };
+
+function place(x, y) {
+  x = Math.max(-7.8, Math.min(7.8, x)); y = Math.max(-11.5, Math.min(11.5, y));
+  if (Math.abs(x) < 2.4 && Math.abs(y) < 5) y = y < 0 ? -5 : 5; // no overlap with our car
+  pos = { x, y }; $('src').setAttribute('transform', `translate(${x} ${y})`);
+  $('beam').setAttribute('opacity', 0);
+}
+function honk(sound = true) {
+  const deg = (Math.atan2(pos.x, -pos.y) * 180 / Math.PI + 360) % 360, dist = Math.hypot(pos.x, pos.y);
+  const sig = Horn.simulate(horn, mics, SR, { deg, dist, snr: 20 - $('noise').value, echo: $('echo').value / 100 });
+  const got = Horn.direction(sig, mics, SR).deg, err = Math.abs((got - deg + 540) % 360 - 180);
+  $('say').textContent = 'צפירה ' + names[Math.round(got / 45) % 8];
+  $('arrow').setAttribute('transform', `rotate(${got})`);
+  const p = a => `${40 * Math.sin(a * Math.PI / 180)} ${-40 * Math.cos(a * Math.PI / 180)}`;
+  $('beam').setAttribute('d', `M0 0L${p(got - 11)}L${p(got + 11)}Z`); $('beam').setAttribute('opacity', .32);
+  $('stat').textContent = `סטייה מהכיוון האמיתי: ${Math.round(err)}° ` + (err > 22.5 ? '(טעות, כנראה בגלל הדים או רעש)' : '');
+  if (!sound) return;
+  const a = audio(), b = a.createBuffer(1, horn.length, SR); b.copyToChannel(horn, 0);
+  const s = a.createBufferSource(), g = a.createGain(), pan = a.createStereoPanner();
+  s.buffer = b; g.gain.value = .25; pan.pan.value = Math.sin(deg * Math.PI / 180) * .9;
+  s.connect(g).connect(pan).connect(a.destination); s.start();
+}
+$('honk').onclick = () => honk();
+$('rand').onclick = () => { place(Math.random() * 15.6 - 7.8, Math.random() * 23 - 11.5); honk(); };
+let drag = null;
+const at = e => new DOMPoint(e.clientX, e.clientY).matrixTransform($('map').getScreenCTM().inverse());
+$('src').onpointerdown = e => { const q = at(e); drag = { x: q.x - pos.x, y: q.y - pos.y }; $('src').setPointerCapture(e.pointerId); };
+$('src').onpointermove = e => { if (drag) { const q = at(e); place(q.x - drag.x, q.y - drag.y); } };
+$('src').onpointerup = $('src').onpointercancel = () => { drag = null; };
+$('src').onkeydown = e => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (d) { e.preventDefault(); place(pos.x + d[0], pos.y + d[1]); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); honk(); }
+};
+
+let bars = [];
+function draw() {
+  const c = $('strip'), k = devicePixelRatio || 1, w = c.width = c.clientWidth * k, h = c.height = 150 * k, g = c.getContext('2d');
+  const n = Math.max(120, bars.length), bw = w / n;
+  g.fillStyle = '#8b9195'; g.fillRect(0, h * (1 - THR), w, k);
+  bars.forEach((p, i) => { g.fillStyle = p > THR ? '#ff4a3a' : '#c9ced1'; g.fillRect(i * bw, h * (1 - p), Math.max(1, bw - k), h * p); });
+}
+const ro = new ResizeObserver(draw); ro.observe($('strip'));
+
+let live = null, run = 0;
+function stop(msg = 'לא מקשיב') {
+  run++;
+  if (live) { live.stream.getTracks().forEach(t => t.stop()); live.ctx.close(); live = null; }
+  $('mic').textContent = 'הפעלת מיקרופון'; $('heard').textContent = msg;
+}
+$('mic').onclick = async () => {
+  if (live) return stop();
+  stop('מבקש גישה למיקרופון'); const me = run;
+  let stream, a;
+  try {
+    const m = await model;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (me !== run) return stream.getTracks().forEach(t => t.stop());
+    a = new AudioContext({ sampleRate: SR });
+    const node = a.createScriptProcessor(2048, 1, 1), src = a.createMediaStreamSource(stream);
+    let buf = new Float32Array(0), fr = [], last = -1e9; bars = [];
+    node.onaudioprocess = e => {
+      const x = e.inputBuffer.getChannelData(0), b = new Float32Array(buf.length + x.length);
+      b.set(buf); b.set(x, buf.length);
+      let i = 0; for (; i + Horn.N <= b.length; i += Horn.HOP) fr.push(Horn.frame(b, i));
+      buf = b.slice(i); fr = fr.slice(-Horn.WIN);
+      if (fr.length < Horn.WIN) return;
+      const p = Math.max(...fr.map(f => f.db)) < -60 ? 0 : Horn.predict(m, Horn.features(fr));
+      bars.push(p); bars = bars.slice(-120); draw();
+      if (p > THR) last = performance.now();
+      $('heard').textContent = performance.now() - last < 1500 ? 'זוהתה צפירה' : 'מקשיב, אין צפירה';
+    };
+    src.connect(node); node.connect(a.destination);
+    live = { stream, ctx: a }; $('mic').textContent = 'עצירת מיקרופון'; $('heard').textContent = 'מקשיב, אין צפירה';
+  } catch (e) {
+    stream?.getTracks().forEach(t => t.stop()); a?.close();
+    if (me === run) stop('המיקרופון לא זמין כאן. אפשר לבחור קובץ קול');
+  }
+};
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  stop('מנתח'); const me = run;
+  try {
+    const m = await model, d = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer());
+    const x = new Float32Array(Math.min(d.length, SR * 60)); // first minute
+    for (let c = 0; c < d.numberOfChannels; c++) { const y = d.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += y[i] / d.numberOfChannels; }
+    await new Promise(r => setTimeout(r, 30));
+    const r = Horn.analyse(x, m);
+    if (me !== run) return;
+    bars = r.map(w => w.db < -60 ? 0 : w.p); draw();
+    const hit = r.find((w, i) => bars[i] > THR);
+    $('heard').textContent = !r.length ? 'ההקלטה קצרה מדי' : hit ? `זוהתה צפירה בשנייה ${hit.t.toFixed(1)}` : 'לא זוהתה צפירה';
+    if (d.length > x.length) $('heard').textContent += ' (נבדקה הדקה הראשונה)';
+  } catch { if (me === run) $('heard').textContent = 'לא הצלחתי לקרוא את הקובץ'; }
+};
+place(pos.x, pos.y); honk(false);
+}
+</script></body></html>
