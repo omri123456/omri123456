@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Home Sonar</title>
 <meta name="claude:search" content="A phone web app that uses inaudible ultrasound chirps from the speaker and microphone as a short-range sonar. It shows a live range-versus-time heatmap, the distance to a moving person, and breathing rate with a waveform. Includes a synthetic demo mode, signal-quality meter, diagnostics and CSV export.">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=bf41521">
 </head>
 <body>
 <div id="activeBar" class="active-bar" hidden>
@@ -68,6 +68,7 @@
       <div class="label">Signal (direct path)</div>
       <div id="snrVal" class="value">—</div>
       <div class="meter"><div id="snrBar"></div></div>
+      <div id="snrSub" class="sub"></div>
     </div>
   </section>
 
@@ -112,7 +113,7 @@
   </footer>
 </main>
 
-<script src="dsp.js"></script>
-<script src="app.js"></script>
+<script src="dsp.js?v=bf41521"></script>
+<script src="app.js?v=bf41521"></script>
 </body>
 </html>

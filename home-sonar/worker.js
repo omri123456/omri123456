@@ -1,6 +1,6 @@
 /* worker.js — runs all DSP off the main thread. Nothing is sent anywhere. */
 'use strict';
-importScripts('dsp.js');
+importScripts('dsp.js?v=bf41521');
 const { SonarProcessor, BlockAssembler, SimScene } = self.SonarDSP;
 
 let proc = null, asm = null, demo = null, procMs = 0, lastBlockStats = null;

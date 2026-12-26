@@ -200,7 +200,7 @@
         fs: 48000, N: 2048, f0: 18000, f1: 20000, chirpDur: 0.010,
         maxRange: 5, minRange: 0.3, binSize: 0.02, bgTime: 4,
         breathWindow: 30, breathMinWindow: 12, breathLo: 0.1, breathHi: 0.5,
-        breathQuality: 0.2, breathMinSnrDb: 12, motionThresh: 4.5, minSignalDb: 15, lockRange: null,
+        breathQuality: 0.2, breathMinSnrDb: 12, motionThresh: 3.5, trackThresh: 2.8, minSignalDb: 15, lockRange: null,
       }, opts || {});
       this.o = o;
       const fs = o.fs, N = o.N;
@@ -265,6 +265,8 @@
       this.frames = 0;
       this.lag0 = null; this.lockMiss = 0; this.relocks = 0;
       this.bgR = new Float64Array(this.nBins); this.bgI = new Float64Array(this.nBins);
+      this.prevR = new Float64Array(this.nBins); this.prevI = new Float64Array(this.nBins);
+      this.activity = new Float64Array(this.nBins);
       this.target = null; this.targetHold = 0; this.motionPow = new Float64Array(this.nBins);
       this.breath = null; this.breathBin = null; this.breathNoise = null; this.histCount = 0; this.histPos = 0;
     }
@@ -335,11 +337,20 @@
       }
 
       // --- static background subtraction --------------------------------
-      const a = this.frames === 0 ? 1 : this.bgAlpha;
+      // Slow EMA, except for "ghosts": when someone who was absorbed into the
+      // background leaves, their old bins differ from the background but no longer
+      // change from frame to frame. Those bins re-learn quickly, otherwise the
+      // ghost outshines the person who walked away and the target stays stuck.
       for (let b = 0; b < nb; b++) {
-        motion[b] = this.frames === 0 ? 0 : Math.hypot(pR[b] - this.bgR[b], pI[b] - this.bgI[b]);
-        this.bgR[b] += a * (pR[b] - this.bgR[b]);
-        this.bgI[b] += a * (pI[b] - this.bgI[b]);
+        const dR = pR[b] - this.bgR[b], dI = pI[b] - this.bgI[b], d2 = dR * dR + dI * dI;
+        const cR = pR[b] - this.prevR[b], cI = pI[b] - this.prevI[b];
+        if (this.frames > 0) this.activity[b] += 0.3 * (cR * cR + cI * cI - this.activity[b]);
+        motion[b] = this.frames === 0 ? 0 : Math.sqrt(d2);
+        const ghost = this.frames > 5 && this.activity[b] < 0.15 * d2;
+        const a = this.frames === 0 ? 1 : ghost ? 0.25 : this.bgAlpha;
+        this.bgR[b] += a * dR;
+        this.bgI[b] += a * dI;
+        this.prevR[b] = pR[b]; this.prevI[b] = pI[b];
       }
 
       // --- strongest moving target --------------------------------------
@@ -359,7 +370,18 @@
       const dt = 1 / this.frameRate, T = this.target;
       if (T) T.range += T.vel * dt; // predict
       if (!this.signalOk) { this.target = null; this.targetHold = 0; }
-      else if (warm && best >= 0 && bestV > this.o.motionThresh * mNoise) {
+      else if (T && bestV <= this.o.motionThresh * mNoise) {
+        // Weak frame while tracking: accept a lower bar, but only near the prediction.
+        let nb2 = -1, v2 = 0;
+        for (let b = this.minBin; b < nb; b++) {
+          if (Math.abs(this.binRange[b] - T.range) > 0.3) continue;
+          const v = w[b - this.minBin];
+          if (v > v2) { v2 = v; nb2 = b; }
+        }
+        best = v2 > this.o.trackThresh * mNoise ? nb2 : -1;
+        bestV = best >= 0 ? v2 : 0;
+      }
+      if (this.signalOk && warm && best >= 0 && bestV > (T ? this.o.trackThresh : this.o.motionThresh) * mNoise) {
         // sub-bin refinement (parabolic)
         let rr = this.binRange[best];
         if (best > this.minBin && best < nb - 1) {

@@ -10,7 +10,7 @@ A single-page web app that turns an iPhone (built for the iPhone 14 Plus) into a
 2. **Receive.** `getUserMedia` is called with echoCancellation, noiseSuppression and autoGainControl all off. The settings the browser actually applied are shown under Diagnostics. An inline AudioWorklet (ScriptProcessor as a fallback) sends timestamped chunks to a Web Worker, which assembles N-sample blocks and counts dropped samples.
 3. **Matched filter** (in the Worker, `dsp.js`). It computes FFT(rx) × H, where H = Hann(f) · conj(C)/|C|² over [f0, f1] and zero elsewhere, then takes the IFFT. This one step band-passes the signal, compresses the pulse with low range sidelobes, and produces a complex (analytic) echo profile. You get about 23 profiles per second.
 4. **Alignment.** The strongest lag is the direct speaker→mic path and is defined as 0 m. Each profile is divided by that complex value, which removes volume and clock-phase drift. It is then shifted to baseband and binned at 2 cm. Distance = lag · 343 / (2 · fs).
-5. **Motion.** A complex EMA background (about 4 s) is subtracted, so motion = |profile − background|. Motion power is averaged over about 3 frames. The strongest bin beyond 0.3 m that is more than 4.5× the median noise is the target. A gated alpha-beta tracker smooths it and holds it for 1.5 s.
+5. **Motion.** A complex EMA background (about 4 s) is subtracted, so motion = |profile − background|. Bins that differ from the background but no longer change from frame to frame are "ghosts" of someone who left, and they are re-learned quickly. Motion power is averaged over about 3 frames. The strongest bin beyond 0.3 m that is more than 3.5× the median noise becomes the target; once tracked, 2.8× near the predicted distance is enough. A gated alpha-beta tracker smooths it and holds it for 1.5 s.
 6. **Breathing.** The app keeps a 30 s complex history per range bin. Once a second it scores each bin by its share of 0.1–0.5 Hz energy times how sharp its spectral peak is. Among the bins that look like breathing, it picks the one with the strongest modulation; you can also tap the map to lock a distance. Chest displacement comes from the phase about a circle fit to the I/Q trace (λ/4π per radian ≈ 1.4 mm/rad), with a PCA fallback. The rate is the interpolated spectral peak. It is shown only when quality is at least 0.2, breathing SNR versus the 1–3 Hz noise is at least 12 dB, and the peak is not at a band edge.
 
 | Parameter | Value |
@@ -59,6 +59,10 @@ It prints the mic level and clipping, how much chirp-band energy arrives, the di
 ## No-signal guard
 
 If the direct speaker→mic path is below 15 dB SNR (speaker covered, volume too low, or iOS processing removing the chirp), the app reports **No sonar signal** and shows no targets and no breathing. Without that guard, room noise produced phantom "people".
+
+## Reading the signal meter
+
+The direct-path SNR must be much higher than it sounds, because a person's echo is tens of dB weaker than the direct path. In simulation, about 75 dB tracks a person reliably to 3 m, 62 dB most of the time, and 56 dB only about half the time. The meter is green from 55 dB. These numbers come from the simulator, not from a real phone.
 
 ## Development
 

@@ -145,7 +145,7 @@
 
   function startWorker(opts) {
     if (!S.worker) {
-      S.worker = new Worker('worker.js');
+      S.worker = new Worker('worker.js?v=bf41521');
       S.worker.onmessage = onWorker;
       S.worker.onerror = (e) => showError('DSP worker error: ' + e.message);
     }
@@ -158,7 +158,7 @@
     hideError();
     const { f0, f1 } = band();
     S.demo = true; S.running = true; S.startedAt = performance.now();
-    if (!S.worker) { S.worker = new Worker('worker.js'); S.worker.onmessage = onWorker; }
+    if (!S.worker) { S.worker = new Worker('worker.js?v=bf41521'); S.worker.onmessage = onWorker; }
     resetSession();
     S.worker.postMessage({ type: 'demo', opts: { fs: 48000, N, f0, f1: Math.min(f1, 23900), chirpDur: CHIRP_S, lockRange: S.lockRange } });
     S.inputPath = 'synthetic demo (mic off)'; S.applied = null;
@@ -287,8 +287,9 @@
     const snr = f.snrDb;
     $('snrVal').textContent = snr.toFixed(0) + ' dB';
     const bar = $('snrBar');
-    bar.style.width = Math.max(2, Math.min(100, (snr / 60) * 100)) + '%';
-    bar.style.background = snr < 15 ? 'var(--bad)' : snr < 25 ? 'var(--mid)' : 'var(--good)';
+    bar.style.width = Math.max(2, Math.min(100, (snr / 80) * 100)) + '%';
+    bar.style.background = snr < 15 ? 'var(--bad)' : snr < 55 ? 'var(--mid)' : 'var(--good)';
+    $('snrSub').textContent = snr < 15 ? 'no sonar signal' : snr < 55 ? 'weak: raise volume' : 'good';
     if (frames.some((x) => x.breath)) drawBreath(S.lastBreath);
     updateDiag();
     $('rowCount').textContent = S.rows.length ? `(${S.rows.length})` : '';
@@ -435,7 +436,7 @@
     const stationary = recent.length > 2 * (S.info ? S.info.frameRate : 20) && span < 0.15;
     const bConf = b ? Math.min(1, b.quality / 0.5) : 0;
     if (f.target) {
-      const conf = Math.max(0, Math.min(1, (f.target.strength - 4.5) / 15));
+      const conf = Math.max(0, Math.min(1, (f.target.strength - 2.8) / 15));
       if (stationary && breathing && Math.abs(f.target.range - b.range) < 0.4) setR('breathing', b.range, Math.max(conf, bConf));
       else if (stationary) setR('still', f.target.range, conf);
       else setR('moving', f.target.range, conf);
