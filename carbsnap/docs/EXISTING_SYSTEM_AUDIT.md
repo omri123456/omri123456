@@ -51,6 +51,8 @@ Severity: **P0** before anyone outside the team uses it, **P1** during phases 1â
 
 **Fixed on 2026-12-26 (phase 0.5):** F1, F2, F3, F4, F5, F10, F15 (except the missing dish), F18, and the CI part of F21. The table describes what was found, before the fixes. How each fix works: `0002_history.sql`, `server/index.mjs`, `src/domain/history.ts`.
 
+**Fixed on 2026-12-26 (phase 1):** F7, F8 (the history says that a phone left), F9, F12, F13. See `0003_family_access.sql`, `src/domain/access.ts`.
+
 | # | Sev | Finding | Evidence |
 |---|---|---|---|
 | F1 | P0 | One malformed request stops the AI server: `Origin: null`, or a request for `//` | Confirmed. `new URL()` throws outside the `try` in `server/index.mjs` |

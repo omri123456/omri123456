@@ -12,24 +12,24 @@ const asRow = (m: Meal) => mealToRow('p', m) as unknown as MealRow;
 
 describe('meals on the server', () => {
   it('come back as they were sent', () => {
-    expect(rowToMeal(asRow(meal()), undefined, undefined)).toEqual({ ...meal(), photoUri: undefined, insulinLoggedBy: null });
+    expect(rowToMeal(asRow(meal()), undefined, undefined)).toEqual({ ...meal(), photoUri: undefined, insulinLoggedBy: null, createdBy: null });
   });
   it('never carry insulin or an approval, whichever phone sends them', () => {
-    const row = JSON.stringify(mealToRow('p', meal({ mealInsulin: 4, correctionInsulin: 1, insulinGivenAt: 'z', changes: [{ what: 'insulin', value: 9, at: 'z', changedAt: 'z', byAdult: true }], dose: { units: 4, carbs: 60, calculated: 4, approvedAt: 'z' }, photoUri: 'data:image/png;base64,AA' })));
-    expect(row).not.toMatch(/nsulin|dose|base64/);
+    const row = JSON.stringify(mealToRow('p', meal({ mealInsulin: 4, correctionInsulin: 1, insulinGivenAt: 'z', createdBy: 'someone', changes: [{ what: 'insulin', value: 9, at: 'z', changedAt: 'z', byAdult: true }], dose: { units: 4, carbs: 60, calculated: 4, approvedAt: 'z' }, photoUri: 'data:image/png;base64,AA' })));
+    expect(row).not.toMatch(/nsulin|dose|base64|createdBy/);
     expect(row).toMatch(/"hasPhoto":true/);
   });
 });
 
 describe('saving a meal', () => {
-  it('logs typed insulin from an adult only, and only when it changed', () => {
-    const fns = (role: 'child' | 'guardian', prev: Meal | undefined, next: Meal) => mealOps('p', role, prev, next).map((o) => (o.t === 'rpc' ? o.fn : o.t === 'upsert' ? o.table : o.t));
-    expect(fns('guardian', undefined, meal({ mealInsulin: 4 }))).toEqual(['meals', 'log_insulin']);
-    expect(fns('guardian', meal({ mealInsulin: 4 }), meal({ mealInsulin: 4, note: 'y' }))).toEqual(['meals']);
-    expect(fns('guardian', meal({ mealInsulin: 4 }), meal())).toEqual(['meals', 'log_insulin']);
-    expect(fns('child', undefined, meal({ mealInsulin: 4 }))).toEqual(['meals']);
-    expect(fns('child', undefined, meal({ photoUri: 'data:image/png;base64,AA' }))).toEqual(['meals', 'meal_photos']);
-    expect(fns('child', undefined, meal({ photoUri: 'remote:m' }))).toEqual(['meals']);
+  it('logs typed insulin only from someone who may approve, and only when it changed', () => {
+    const fns = (approves: boolean, prev: Meal | undefined, next: Meal) => mealOps('p', approves, prev, next).map((o) => (o.t === 'rpc' ? o.fn : o.t === 'upsert' ? o.table : o.t));
+    expect(fns(true, undefined, meal({ mealInsulin: 4 }))).toEqual(['meals', 'log_insulin']);
+    expect(fns(true, meal({ mealInsulin: 4 }), meal({ mealInsulin: 4, note: 'y' }))).toEqual(['meals']);
+    expect(fns(true, meal({ mealInsulin: 4 }), meal())).toEqual(['meals', 'log_insulin']);
+    expect(fns(false, undefined, meal({ mealInsulin: 4 }))).toEqual(['meals']);
+    expect(fns(false, undefined, meal({ photoUri: 'data:image/png;base64,AA' }))).toEqual(['meals', 'meal_photos']);
+    expect(fns(false, undefined, meal({ photoUri: 'remote:m' }))).toEqual(['meals']);
   });
 });
 

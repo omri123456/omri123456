@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { DOSE_VALID_MIN, doseStatus, givenUnits } from '../../domain/dose';
 import type { Meal } from '../../domain/types';
+import { useCan } from '../../store/store';
 import { Plate } from '../../ui/Plate';
 import { Text } from '../../ui/Text';
 import { space } from '../../ui/tokens';
@@ -15,10 +16,10 @@ export function insulinLabel(meal: Meal, now: Date): string {
 
 /** One meal: what it was, its carbs and its insulin. */
 export function MealLine({ meal, now, onPress }: { meal: Meal; now: Date; onPress: () => void }) {
-  const ins = insulinLabel(meal, now);
+  const ins = useCan()('glucose.view') ? insulinLabel(meal, now) : null;
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`${slotLabel(meal.eatenAt)}, ${timeLabel(meal.eatenAt)}, ${mealTitle(meal)}, ${Math.round(meal.totalCarbs)} גרם פחמימות, אינסולין: ${ins}`}
+      accessibilityLabel={`${slotLabel(meal.eatenAt)}, ${timeLabel(meal.eatenAt)}, ${mealTitle(meal)}, ${Math.round(meal.totalCarbs)} גרם פחמימות${ins ? `, אינסולין: ${ins}` : ''}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingVertical: space.md, opacity: pressed ? 0.6 : 1 })}>
       <Plate items={meal.items} total={meal.totalCarbs} photoUri={meal.photoUri} size={64} bare />
       <View style={{ flex: 1, gap: 2 }}>
@@ -27,7 +28,7 @@ export function MealLine({ meal, now, onPress }: { meal: Meal; now: Date; onPres
       </View>
       <View style={{ gap: 2 }}>
         <Text variant="headline" numeric align="left">{Math.round(meal.totalCarbs)} ג׳</Text>
-        <Text variant="subhead" tone="secondary" numeric align="left">{ins}</Text>
+        {ins ? <Text variant="subhead" tone="secondary" numeric align="left">{ins}</Text> : null}
       </View>
     </Pressable>
   );

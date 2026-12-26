@@ -7,7 +7,7 @@ import { readingNear } from '../../domain/glucoseCurve';
 import { blockerOf, changePlate, EMPTY_PLATE, mealFromDraft, plateList, type PlateDraft } from '../../domain/plateDraft';
 import { safetyFirst } from '../../domain/talk';
 import type { Meal } from '../../domain/types';
-import { newId, useAudience, useStore } from '../../store/store';
+import { newId, useAudience, useStore, type Audience } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { ltr } from '../../ui/bidi';
 import { Rise } from '../../ui/motion';
@@ -215,8 +215,8 @@ function firstText(d: PlateDraft): string {
   return `בצלחת יש ${totalText(d)}, לפי התמונה.${missing} משהו לא מדויק? כותבים לי מה לתקן.`;
 }
 
-function aboutInsulin(audience: 'parent' | 'child' | 'adult'): string {
-  return audience === 'child'
+function aboutInsulin(audience: Audience): string {
+  return audience === 'care' ? 'על אינסולין אני לא עונה. שומרים את הארוחה, ומי שמאשר כמויות רואה אותה.' : audience === 'child'
     ? 'על אינסולין אני לא עונה. שומרים את הארוחה, והמבוגר שלך מאשר כמה.'
     : 'על אינסולין אני לא עונה בשיחה. שומרים את הארוחה, ואז קובעים את הכמות במסך של הארוחה.';
 }

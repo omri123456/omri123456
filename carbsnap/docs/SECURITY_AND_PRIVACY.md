@@ -18,17 +18,17 @@ Not collected: child's email, date of birth, contacts, advertising ids, analytic
 
 | Requirement | Today | To do | Phase |
 |---|---|---|---|
-| Secure sign-in | One-time email code; one-time code for a child's phone | Own mail service; list of signed-in devices with sign-out | 1 |
-| Server-side authorization | Row level security, 9 tests | Granular permissions | 1 |
+| Secure sign-in | One-time email code; one-time code for a child's phone; sign-out of all other devices | Own mail service. A list of devices by name | 2 |
+| Server-side authorization | Row level security with a separate right for each action, 18 tests on the database directly | Try each new table the same way | always |
 | Encryption in transit | Depends on hosting | HTTPS only, HSTS | 0.5 |
 | Encryption at rest | Provider disk encryption once hosted ⚖ verify in contract | – | 1 |
-| On the device | **Not encrypted** in the browser (F19) | Native: secure storage. Web: a "shared computer" mode that keeps nothing, and wiping on sign-out | 1 |
-| Sessions | Supabase tokens with refresh | Shorter life for a child's phone that is not used; remote sign-out | 1 |
+| On the device | **Not encrypted** in the browser (F19) | Wiped on sign-out and when access ends. To do: secure storage in the phone app, a "shared computer" mode on the web | 2 |
+| Sessions | Supabase tokens with refresh. Ending access works on the next request, without waiting for the token | Shorter life for a child's phone that is not used | 2 |
 | Rate limits | Per user and total, in memory | Shared store, per family, budget alarm (F11) | 2 |
-| Audit log | Replaced insulin and glucose values are kept (`meal_changes`). Settings, consent and access changes are not | `audit_events`, append only, visible to parents | 1 |
+| Audit log | Replaced insulin and glucose values (`meal_changes`). Access, consent, settings and downloads (`audit_events`), visible to parents, and access changes also to the child | – | done |
 | Photo storage | Text in the database (F17) | Private bucket, short signed links, same permission check | 2 |
-| Consent | One record per diary (F7) | Per person, scoped, can be withdrawn | 1 |
-| Deletion | Whole account and diary: works and is tested | Per profile, export first, stated retention for backups | 1 |
+| Consent | Per adult, with version and language. Photo recognition has its own and can be withdrawn. Enforced in the app, not on the recognition server | Enforce it on the server too | 2 |
+| Deletion | Account, or one diary: works and is tested. All data can be downloaded first, without the photos | Stated retention for backups ⚖ | before launch |
 | API keys | Only on the server; none in the repository | Rotation procedure; secret scan in CI | 0.5 |
 | Isolation between families | Tested | Test each new table with four outsiders (section 5) | always |
 | Headers | CSP, HSTS, no framing, no sniffing, no referrer. Tested | Check again on the real host | 1 |
@@ -37,7 +37,7 @@ Not collected: child's email, date of birth, contacts, advertising ids, analytic
 
 | Threat | Answer |
 |---|---|
-| An ex-partner or former caregiver keeps access | List of people with last activity, expiry dates, revocation that takes effect on the next request, notice to parents |
+| An ex-partner or former caregiver keeps access | List of people with last activity, expiry dates, revocation that takes effect on the next request, a history parents can read |
 | A parent secretly watches a teen | The teen always sees who can see what, and every change to it |
 | A child changes a value to be allowed to eat or inject | Values are added, not replaced; lows stay (F2) |
 | A stolen child's phone | It can add meals and mark approved amounts only; a parent removes it |
@@ -66,6 +66,19 @@ These are product requirements with tests, not wording.
 ## 5. Standard isolation test
 
 Every table and function is tried by: a stranger, a signed-out visitor, a caregiver of a **sibling**, a person whose access expired or was revoked, and a child who tries an adult action. All must see nothing and change nothing.
+
+### Review of phase 1
+
+| Tried on the database directly | Result |
+|---|---|
+| Stranger, signed-out visitor, caregiver of a sibling, expired access, ended access | See nothing, change nothing |
+| A person gives a right they do not hold, or gives a caregiver settings or access management | Refused |
+| A second parent ends the access of the person who opened the diary, or of another parent | Refused |
+| A caregiver without the right approves insulin, edits another person's meal, reads settings | Refused |
+| A viewer without glucose rights reads glucose or insulin through any function | Not in the answer |
+| Two people use the same code | The second is refused |
+
+Known and accepted for now: a caregiver whose access ended keeps what they already saw or downloaded; a phone without a connection shows the diary until it connects, or until the end date it knows; whoever opened a diary cannot hand it over to someone else, only delete it.
 
 ## 6. Law and regulation to assess ⚖
 

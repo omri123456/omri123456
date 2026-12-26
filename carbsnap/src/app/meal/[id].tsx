@@ -11,7 +11,8 @@ import { formatGlucose } from '../../domain/units';
 import { MealHero } from '../../features/meal/MealHero';
 import { MealEditor } from '../../features/meal/MealEditor';
 import { mealCurve, mealStats, mealTitle, shortName, slotLabel, timeLabel } from '../../features/meal/mealView';
-import { useAudience, useStore } from '../../store/store';
+import { canDeleteMeal, canEditMeal } from '../../domain/access';
+import { useAudience, useCan, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { GlucoseValue } from '../../ui/GlucoseValue';
 import { Divider, Row, Screen, Section } from '../../ui/Layout';
@@ -38,6 +39,7 @@ export default function MealScreen() {
   const { state, deleteMeal } = useStore();
   const meal = state.meals.find((m) => m.id === id);
   const audience = useAudience();
+  const can = useCan();
   const [editing, setEditing] = useState(edit === '1');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ctx = useLoopContext(new Date());
@@ -51,10 +53,11 @@ export default function MealScreen() {
   }
   const unit = state.settings!.glucoseUnit;
 
-  if (editing) {
+  const mayEdit = canEditMeal(state.link, meal) && !(audience === 'child' && givenUnits(meal) != null);
+  if (editing && mayEdit) {
     return (
       <Screen title="עריכת ארוחה" trailing={<Button kind="plain" label="ביטול" onPress={() => (edit === '1' ? back() : setEditing(false))} />}>
-        <MealEditor initial={meal} onSaved={() => (edit === '1' ? back() : setEditing(false))} onDelete={() => { setEditing(false); setConfirmDelete(true); }} />
+        <MealEditor initial={meal} onSaved={() => (edit === '1' ? back() : setEditing(false))} onDelete={canDeleteMeal(state.link, meal) ? () => { setEditing(false); setConfirmDelete(true); } : undefined} />
       </Screen>
     );
   }
@@ -67,13 +70,15 @@ export default function MealScreen() {
   // An old meal in the diary is not the place for it.
   const low = loop.insulin.state === 'given' || loop.insulin.state === 'unlogged' ? null : standing;
   const by = loggedBy(meal, state.members, state.link?.userId, child);
-  const showGlucose = state.profile?.showGlucose !== false;
+  const health = can('glucose.view');
+  const showGlucose = health && state.profile?.showGlucose !== false;
   const pts = mealCurve(meal, state.readings);
   const stats = mealStats(meal, state.readings);
   const date = new Date(meal.eatenAt).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const line = <View style={{ height: 1, backgroundColor: c.surfaceAlt }} />;
-  const action = audience === 'child' ? <ChildDose meal={meal} /> : (
+  const helping = audience === 'care' && loop.insulin.state !== 'given' && loop.insulin.state !== 'unlogged';
+  const action = !health ? null : audience === 'child' || helping ? <ChildDose meal={meal} helper={helping} /> : (
     <View style={{ gap: space.xl }}>
       <View style={{ gap: 4 }}>
         <Text variant="title" align="center" accessibilityRole="header">{words.title}</Text>
@@ -92,7 +97,7 @@ export default function MealScreen() {
             {low != null ? <>{action}{line}</> : null}
             <MealHero items={meal.items} total={meal.totalCarbs} low={meal.carbsLow} high={meal.carbsHigh} photoUri={meal.photoUri} size={280} />
             <PlateLegend items={meal.items} names={(i) => shortName(i.nameHe)} />
-            {low != null ? null : <>{line}{action}</>}
+            {low != null || !action ? null : <>{line}{action}</>}
           </View>
 
           {showGlucose && pts.length > 0 ? (
@@ -122,8 +127,9 @@ export default function MealScreen() {
           </View>
           ) : null}
 
-          <Section heading="ביומן">
+          {health || meal.tags.length || meal.note ? <Section heading="ביומן">
             <View style={{ gap: space.md }}>
+              {health ? <>
               <Row style={{ alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}><GlucoseValue label="סוכר לפני" mgdl={meal.bgBefore} unit={unit} /></View>
                 <View style={{ flex: 1 }}><GlucoseValue label="סוכר כשעתיים אחרי" mgdl={meal.bgAfter2h} unit={unit} /></View>
@@ -139,23 +145,24 @@ export default function MealScreen() {
                   <Text variant="title2" numeric tone={meal.correctionInsulin == null ? 'secondary' : 'primary'}>{meal.correctionInsulin == null ? '—' : `${meal.correctionInsulin} יח׳`}</Text>
                 </View>
               </Row>
+              </> : null}
               {meal.changes?.length ? (
                 <>
                   <Divider />
                   <View style={{ gap: 4 }}>
                     <Text variant="footnote" tone="secondary">מה היה רשום קודם</Text>
-                    {meal.changes.map((x, i) => <Text key={i} variant="subhead" numeric>{changeLine(x, unit, child)}</Text>)}
+                    {meal.changes.map((x, i) => <Text key={i} variant="subhead" numeric>{changeLine(x, unit, child, state.members, state.link?.userId)}</Text>)}
                   </View>
                 </>
               ) : null}
               {meal.tags.length || meal.note ? (
                 <>
-                  <Divider />
+                  {health ? <Divider /> : null}
                   <Text>{[...meal.tags.map((t) => TAG_LABELS_HE[t]), meal.note].filter(Boolean).join(' · ')}</Text>
                 </>
               ) : null}
             </View>
-          </Section>
+          </Section> : null}
 
           <Section heading="מאיפה המספרים">
             {meal.items.map((it, i) => (
@@ -175,7 +182,7 @@ export default function MealScreen() {
             ))}
           </Section>
 
-          {audience === 'child' && givenUnits(meal) != null ? null : <Button kind="secondary" large label={meal.bgAfter2h == null ? 'השלמת ערכים ועריכה' : 'עריכה'} onPress={() => setEditing(true)} />}
+          {!mayEdit ? null : <Button kind="secondary" large label={meal.bgAfter2h == null ? 'השלמת ערכים ועריכה' : 'עריכה'} onPress={() => setEditing(true)} />}
           {confirmDelete ? (
             <View style={{ gap: space.sm }}>
               <Text>למחוק את הארוחה מהיומן? אי אפשר לבטל.{state.link && (givenUnits(meal) != null || meal.dose || meal.changes?.length || isLow(meal.bgBefore) || isLow(meal.bgAfter2h)) ? ' מה שנרשם בה על אינסולין וסוכר נשמר בשרת עד שמוחקים את היומן כולו.' : ''}</Text>

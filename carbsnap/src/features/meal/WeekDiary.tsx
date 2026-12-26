@@ -4,6 +4,7 @@ import { addDays, diaryWeek, parseLocalDate, toYmd } from '../../domain/clinicWe
 import { formatCarbRange } from '../../domain/carbMath';
 import { givenUnits } from '../../domain/dose';
 import type { Meal } from '../../domain/types';
+import { useCan } from '../../store/store';
 import { ltr } from '../../ui/bidi';
 import { Icon } from '../../ui/Icon';
 import { Row, Section } from '../../ui/Layout';
@@ -18,6 +19,7 @@ const BAR = 56;
 /** The week as seven columns of carbs, and under it the meals of the chosen day. No target line: carbs have no grade. */
 export function WeekDiary({ meals, day, now, onDay }: { meals: Meal[]; day: string; now: Date; onDay: (ymd: string) => void }) {
   const c = useColors();
+  const can = useCan();
   const today = toYmd(now);
   const chosen = parseLocalDate(day);
   const week = diaryWeek(meals, chosen);
@@ -62,7 +64,7 @@ export function WeekDiary({ meals, day, now, onDay }: { meals: Meal[]; day: stri
       <Section>
         <View style={{ gap: 2, marginBottom: space.xs }}>
           <Text variant="title2" accessibilityRole="header">{day === today ? 'היום' : chosen.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
-          {d.meals.length ? <Text variant="subhead" tone="secondary" numeric>{Math.round(d.carbs)} גרם פחמימות{range ? `, טווח ${ltr(range)}` : ''}. {units} יח׳ אינסולין</Text> : null}
+          {d.meals.length ? <Text variant="subhead" tone="secondary" numeric>{Math.round(d.carbs)} גרם פחמימות{range ? `, טווח ${ltr(range)}` : ''}{can('glucose.view') ? `. ${units} יח׳ אינסולין` : ''}</Text> : null}
         </View>
         {d.meals.length === 0 ? <Text tone="secondary">{meals.length ? 'לא נרשמו ארוחות ביום הזה.' : 'היומן ריק. ארוחות שנשמרות מופיעות כאן.'}</Text> : null}
         {d.meals.map((m, i) => (

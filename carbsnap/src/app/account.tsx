@@ -1,9 +1,8 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { confirmCode, myDiary, problemText, sendCode, signOut, whoAmI } from '../cloud/api';
+import { confirmCode, fetchProfiles, problemText, sendCode, signOut, whoAmI } from '../cloud/api';
 import { cloud } from '../cloud/client';
-import type { LinkRole } from '../cloud/rows';
 import { useStore } from '../store/store';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
@@ -27,7 +26,7 @@ export default function Account() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [found, setFound] = useState<{ patientId: string; role: LinkRole } | null>(null);
+  const [found, setFound] = useState<string | null>(null);
   const local = !!state.profile && !!state.settings && !state.isDemo;
 
   const run = async (work: () => Promise<void>) => {
@@ -50,13 +49,15 @@ export default function Account() {
       return go('/');
     }
     if (join) return go('/join');
-    const diary = await myDiary();
+    // One that needs a look comes first.
+    const diaries = await fetchProfiles();
+    const diary = (diaries.find((p) => p.low != null) ?? diaries.find((p) => p.waiting) ?? diaries[0])?.id;
     if (diary && local) {
       setFound(diary);
       return setStage('conflict');
     }
     if (diary) {
-      await openDiary(diary.patientId, diary.role);
+      await openDiary(diary);
       setTimeout(() => go('/'), 0);
       return;
     }
@@ -92,7 +93,7 @@ export default function Account() {
         <Text>אפשר לפתוח אותו כאן. מה שנרשם עד עכשיו במכשיר הזה יימחק, ואי אפשר לשחזר אותו.</Text>
         {problem ? <Text tone="low">{problem}</Text> : null}
         <Button large label="פתיחת היומן מהחשבון" disabled={busy} onPress={() => run(async () => {
-          await openDiary(found!.patientId, found!.role);
+          await openDiary(found!);
           setTimeout(() => go('/'), 0);
         })} />
         <Button kind="secondary" large label="להישאר עם מה שבמכשיר" disabled={busy} onPress={() => run(async () => { await signOut(); leave(); })} />
@@ -130,7 +131,7 @@ export default function Account() {
       <View style={{ gap: space.md }}>
         <Button large label={busy ? 'שולחים…' : 'שליחת קוד'} disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}
           onPress={() => run(async () => { setEmail(email.trim()); await sendCode(email.trim()); setStage('code'); })} />
-        {local && !state.link ? <Text variant="footnote" tone="secondary">היומן, ההגדרות הרפואיות ותמונות האוכל יישמרו בשרת. רק מי שחיברתם רואה אותם, ואפשר למחוק הכול מההגדרות.</Text> : null}
+        {local && !state.link ? <Text variant="footnote" tone="secondary">היומן, ההגדרות הרפואיות ותמונות האוכל יישמרו בשרת. רק מי שהזמנתם רואה אותם, כל אחד לפי מה שבחרתם, ואפשר למחוק הכול מההגדרות.</Text> : null}
       </View>
     </Screen>
   );

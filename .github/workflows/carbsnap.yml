@@ -59,6 +59,14 @@ jobs:
           cache-dependency-path: carbsnap/package-lock.json
       - run: npm ci
       - run: npx --yes supabase@2 start -x studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,storage-api,supavisor
+      - name: Data from before families moves without a loss
+        run: |
+          eval "$(npx supabase@2 status -o env | grep -E '^DB_URL=')"
+          npx supabase@2 db reset --local --version 0002 --no-seed
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/move_before.sql
+          npx supabase@2 migration up --local
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/move_after.sql
+          npx supabase@2 db reset --local --no-seed
       - name: Permission tests
         run: |
           eval "$(npx supabase@2 status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"

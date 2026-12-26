@@ -39,6 +39,7 @@ export function ChildHome() {
           <SkyPlate source={DAYPART_PHOTOS_TALL[part]} size={wide ? 340 : 264} style={{ alignSelf: 'center' }} />
           <Button large icon="camera" label="צילום הצלחת" onPress={() => router.push('/capture')} />
         </View>
+        {state.link ? <Button kind="plain" center label="מי רואה את היומן שלי" onPress={() => router.push('/people')} /> : null}
       </View>
     );
   }

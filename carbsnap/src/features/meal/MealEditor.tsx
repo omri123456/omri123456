@@ -8,7 +8,7 @@ import { isLow } from '../../domain/glucose';
 import { readingNear } from '../../domain/glucoseCurve';
 import type { Meal, MealItem, MealTag } from '../../domain/types';
 import { formatGlucose, parseGlucose } from '../../domain/units';
-import { newId, useAudience, useStore } from '../../store/store';
+import { newId, useAudience, useCan, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { ltr } from '../../ui/bidi';
 import { Chip, Field } from '../../ui/Field';
@@ -82,6 +82,7 @@ export function MealEditor({ initial, initialPhoto, recognized, onSaved, onDelet
   const { state, saveMeal, addFood, addSavedMeal } = useStore();
   const unit = state.settings!.glucoseUnit;
   const isChild = useAudience() === 'child';
+  const mayApprove = useCan()('care.approve') && !isChild;
   const isKid = state.profile?.role === 'kid' || isChild;
   const catalog = useCatalog(state.foods);
 
@@ -333,7 +334,7 @@ export function MealEditor({ initial, initialPhoto, recognized, onSaved, onDelet
               <Text variant="headline" tone="low" style={{ flex: 1 }}>סוכר נמוך ({formatGlucose(bgBeforeMgdl!, unit)}). קודם מטפלים בנמוך לפי ההנחיות שלכם.</Text>
             </View>
           ) : null}
-          {!isChild ? <>
+          {mayApprove ? <>
           <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <Field compact label="אינסולין שניתן לאוכל" suffix="יח׳" keyboardType="decimal-pad" value={mealIns} onChangeText={setMealIns} error={errors.mealIns} />
             <Field compact label="אינסולין לתיקון" suffix="יח׳" keyboardType="decimal-pad" value={corrIns} onChangeText={setCorrIns} error={errors.corrIns} />

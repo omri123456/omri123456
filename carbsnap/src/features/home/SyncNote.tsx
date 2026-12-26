@@ -11,6 +11,7 @@ export function SyncNote() {
   const c = useColors();
   const { state, sync, notice, clearNotice, resetAll } = useStore();
   const child = useAudience() === 'child';
+  // A phone that joined with a code has no account to sign in to.
   const waiting = state.outbox.length;
   if (!notice && !(state.link && sync.problem)) return null;
   return (

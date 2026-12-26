@@ -1,4 +1,4 @@
-import { router, useNavigation } from 'expo-router';
+import { Redirect, router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -12,7 +12,7 @@ import { CLAUDE_PAGE } from '../../features/recognize/claudePage';
 import { recognitionAvailable, type Recognized } from '../../features/recognize/recognize';
 import { Composer } from '../../features/talk/Composer';
 import { MealTalk, type TalkStart } from '../../features/talk/MealTalk';
-import { newId, useAudience, useStore } from '../../store/store';
+import { newId, useAudience, useCan, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
@@ -24,6 +24,26 @@ import { Text } from '../../ui/Text';
 import { lift, useColors, useSky } from '../../ui/theme';
 import { radius, space } from '../../ui/tokens';
 
+/** Asked where it is needed, before the first photo leaves the phone. */
+function PhotoConsent() {
+  const c = useColors();
+  const { allowPhotos } = useStore();
+  const can = useCan();
+  const child = useAudience() === 'child';
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const mayDecide = can('settings.edit') && !child;
+  if (!mayDecide) return <Text tone="secondary">זיהוי האוכל מהתמונה כבוי. את הזיהוי מפעיל הורה, מהטלפון שלו. בינתיים אפשר לצלם ולהוסיף את האוכל מהמאגר.</Text>;
+  return (
+    <View style={[{ backgroundColor: c.surface, borderRadius: radius.lg, padding: 20, gap: space.md }, lift(c)]}>
+      <Text variant="headline">לזהות את האוכל מהתמונה?</Text>
+      <Text>תמונות האוכל ומה שכותבים עליו יישלחו לשירות הזיהוי של Anthropic. השם, היומן ונתוני הסוכר מהיומן לא נשלחים. אפשר לבטל בהגדרות.</Text>
+      {problem ? <Text tone="low">{problem}</Text> : null}
+      <Button label="מסכים/ה, להפעיל זיהוי" disabled={busy} onPress={async () => { setBusy(true); setProblem(await allowPhotos(true)); setBusy(false); }} />
+    </View>
+  );
+}
+
 type Stage = { at: 'shoot' } | { at: 'talk'; start: TalkStart } | { at: 'edit'; photo?: string; from?: Recognized; note?: string };
 
 /** Take a photo or write what is on the plate, talk about it until it is right, and save. The full editor is always one tap away. */
@@ -31,6 +51,9 @@ export default function Capture() {
   const c = useColors();
   const { state } = useStore();
   const audience = useAudience();
+  const can = useCan();
+  // The page on claude.ai asks for this itself, in Claude's own words.
+  const agreed = CLAUDE_PAGE || state.photosAllowed;
   const navigation = useNavigation();
   const part = daypart(new Date());
   const { c: onSky } = useSky(part);
@@ -60,10 +83,11 @@ export default function Capture() {
     const photo = await pick(source);
     if (!photo) return;
     // The check for recognition can still be running when the photo arrives.
-    const on = available ?? (await recognitionAvailable());
-    setStage(on ? { at: 'talk', start: { photo, text: '' } } : { at: 'edit', photo: photo.keep, note: 'זיהוי מהתמונה לא מחובר כאן. מוסיפים את האוכל מהמאגר, והתמונה נשמרת ביומן.' });
+    const on = agreed && (available ?? (await recognitionAvailable()));
+    setStage(on ? { at: 'talk', start: { photo, text: '' } } : { at: 'edit', photo: photo.keep, note: `${available && !agreed ? 'זיהוי מהתמונה כבוי.' : 'זיהוי מהתמונה לא מחובר כאן.'} מוסיפים את האוכל מהמאגר, והתמונה נשמרת ביומן.` });
   };
 
+  if (!can('meals.add')) return <Redirect href="/" />;
   if (stage.at === 'talk') {
     return <MealTalk key={key} start={stage.start} pickPhoto={() => pick('camera')} onSaved={saved} onClose={reset} onEdit={(d, photo) => setStage({ at: 'edit', photo, from: { ...d, question: '' } })} />;
   }
@@ -85,6 +109,7 @@ export default function Capture() {
   return (
     <Screen title="מה אוכלים?">
       <DemoBanner />
+      {available && !agreed ? <PhotoConsent /> : null}
       <View style={[styles.finder, lift(c, 2)]}>
         <Sky part={part} />
         {/* The place for the plate: the ring that will hold the answer, still empty. */}
@@ -110,7 +135,7 @@ export default function Capture() {
           </Pressable>
         </View>
       </View>
-      {available ? (
+      {available && agreed ? (
         <View style={{ gap: space.sm }}>
           <Composer placeholder="או כותבים: פיתה עם חומוס" onSend={(text) => setStage({ at: 'talk', start: { text } })} />
           <Text variant="footnote" tone="secondary">{CLAUDE_PAGE ? 'התמונות וההודעות נשלחות ל-Claude דרך חשבון Claude שלך.' : 'התמונות וההודעות נשלחות לשירות הזיהוי של Anthropic.'} השם, היומן ונתוני הסוכר מהיומן לא נשלחים.</Text>

@@ -41,13 +41,16 @@
 - **הורה או מבוגר** נכנסים עם קוד למייל, בלי סיסמה. הסכמת ההורה נשמרת עם התאריך.
 - **הטלפון של הילד** מתחבר בלי מייל, עם קוד בן 8 תווים מלשונית משפחה (לשימוש אחד, ל-15 דקות).
 - הילד יכול לצלם ולסמן שהוזרק. הוא לא יכול לאשר כמות, לשנות הגדרות או לחבר אחרים. את זה אוכף מסד הנתונים (`supabase/migrations`), ולא רק המסך.
+- **כמה ילדים** באותה משפחה: לכל ילד יומן נפרד, עוברים ביניהם במסך היום, וסוכר נמוך אצל ילד אחד נראה גם מהיומן של האחר.
+- **הורה נוסף, מטפלים וצופים** מקבלים קוד לילדים שבחרתם בלבד, עם הרשאה נפרדת לכל פעולה ועם תאריך סיום אם רוצים. כל מבוגר רואה מה נפתח לו ומסכים לפני הכניסה. אישור כמות אינסולין דורש אישור נוסף מכם.
+- כל שינוי בגישה, בהסכמות ובהגדרות הרפואיות נשמר בהיסטוריה. הילד רואה תמיד מי רואה אותו. גישה שהסתיימה נעלמת בפנייה הבאה לשרת.
 - כמות שאושרה מופיעה אצל הילד רק אם הטלפון דיבר עם השרת בדקה האחרונה, כי ייתכן שהאישור בוטל.
 - מה שנרשם בלי אינטרנט נשמר בטלפון ונשלח כשהחיבור חוזר.
 
 ### הקמה
 
 1. פותחים פרויקט ב-[Supabase](https://supabase.com). למשתמשים באירופה ובישראל בוחרים אזור באירופה.
-2. ב-SQL Editor מריצים לפי הסדר את `supabase/migrations/0001_family.sql` ואת `0002_history.sql`.
+2. ב-SQL Editor מריצים לפי הסדר את `supabase/migrations/0001_family.sql`, את `0002_history.sql` ואת `0003_family_access.sql`.
 3. ב-Authentication מפעילים **Anonymous sign-ins** (לטלפון של הילד), וקובעים **Email OTP length** ל-6.
 4. בתבניות המייל **Magic Link** ו-**Confirm signup** מכניסים את `{{ .Token }}`, כדי שהמייל יכיל קוד.
 5. לפני משתמשים אמיתיים מחברים שרת מייל משלכם (SMTP). המובנה שולח מעט מאוד, ורק לחברי הצוות של הפרויקט.
@@ -125,8 +128,9 @@ npm run build:web  # בונה אתר סטטי לתיקייה dist/
 src/
   domain/      לוגיקה טהורה ובדוקה: carbMath, units, glucose, settingsValidation,
                clinicWeek, clinicExport, patterns, dose (מינון ואישור), bolus/
-  app/         מסכים (Expo Router): welcome, start, account, join, (tabs)/{index,capture,log,family}, meal/[id], settings
-  features/    home (הורה, ילד), loop (סגירת ארוחה), dose, recognize, meal, clinic, profile
+  app/         מסכים (Expo Router): welcome, start, account, join, invite, person, people, add-child,
+               (tabs)/{index,capture,log,family}, meal/[id], settings
+  features/    home (הורה, ילד), loop (סגירת ארוחה), dose, recognize, meal, clinic, profile, family (הרשאות והיסטוריה)
   ui/          טוקנים, Plate (הצלחת), Text, Button, Field, גרפים
   cloud/       החיבור לשרת
   store/       המצב במכשיר, תור השינויים והסנכרון

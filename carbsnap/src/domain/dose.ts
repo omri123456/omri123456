@@ -86,6 +86,8 @@ export function calculateDose({ meal, meals, settings, bg, confirmedNotLow, now 
   if (meal.items.some((i) => i.confidence < LOW_CONFIDENCE)) return blocked('review_items');
   if (!(meal.totalCarbs > 0)) return blocked('no_carbs');
   if (settings.maxDose == null) return blocked('need_max');
+  // Someone may approve without seeing the medical settings. Then there is nothing to calculate from.
+  if (!settings.icrSchedule.length || !(settings.isf > 0) || !(settings.targetBg > 0)) return blocked('bad_settings');
   if (bg == null && !confirmedNotLow) return blocked('need_bg');
 
   const pump = settings.deliveryMethod === 'pump';

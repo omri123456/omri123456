@@ -1,12 +1,32 @@
+import type { Permission, Preset } from '../domain/access';
 import type { ClinicVisit, Food, Meal, MealChange, PatientSettings, SavedMeal } from '../domain/types';
 
-export type LinkRole = 'guardian' | 'self' | 'child';
+/** One person's access to this diary. */
 export interface Member {
+  grant_id: string;
   user_id: string;
-  role: LinkRole;
+  preset: Preset;
+  permissions: Permission[];
   label: string;
   joined_at: string;
+  until: string | null;
+  /** Only for those who manage access. */
+  seen_at: string | null;
 }
+/** One of the diaries this account can open. */
+export interface ProfileRow {
+  id: string;
+  name: string;
+  kind: 'child' | 'adult';
+  preset: Preset;
+  rev: number;
+  owner: boolean;
+  /** A low that stands now, in mg/dL. */
+  low: number | null;
+  /** A meal from the last hour has no approval yet. */
+  waiting: boolean;
+}
+export interface AuditRow { id: number; actor: string | null; action: string; target: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; at: string }
 
 /** A change waiting to reach the server. `key` names what it touches, so an older copy from the server can't undo it on screen. */
 export type Op = { id: string; key: string } & (
@@ -21,15 +41,20 @@ export interface MealRow {
   eaten_at: string;
   total_carbs: number;
   bg_before: number | null;
+  created_by?: string | null;
   data: Record<string, unknown>;
 }
 export interface ApprovalRow { meal_id: string; units: number; carbs: number; calculated: number | null; approved_at: string }
 export interface InsulinRow { meal_id: string; meal_units: number | null; correction_units: number | null; given_at: string; logged_by?: string | null }
-export interface ChangeRow { meal_id: string; what: MealChange['what']; value: number; happened_at: string; changed_at: string; by_adult: boolean; settled_at?: string | null }
+export interface ChangeRow { meal_id: string; what: MealChange['what']; value: number; happened_at: string; changed_at: string; changed_by?: string | null; by_adult: boolean; settled_at?: string | null }
 export interface Snapshot {
-  patient: { id: string; display_name: string; clinic: ClinicVisit | null; rev: number; owner_id: string };
+  patient: { id: string; display_name: string; clinic: ClinicVisit | null; rev: number; owner_id: string; kind: 'child' | 'adult'; family_id: string };
+  access: { grant_id: string; preset: Preset; permissions: Permission[]; until: string | null };
+  /** Whether food photos and messages may be sent for recognition. */
+  photos: boolean;
   members: Member[];
-  settings: PatientSettings | null;
+  /** Only what this person may see. */
+  settings: Partial<PatientSettings> | null;
   meals: MealRow[];
   approvals: ApprovalRow[];
   insulin: InsulinRow[];
@@ -39,7 +64,7 @@ export interface Snapshot {
 
 /** Approvals, insulin and past values are left out on purpose: the server writes them itself, in its own checked functions. */
 export function mealToRow(patientId: string, m: Meal) {
-  const { id, eatenAt, totalCarbs, bgBefore, photoUri, dose: _d, mealInsulin: _m, correctionInsulin: _c, insulinGivenAt: _g, insulinLoggedBy: _b, changes: _x, ...rest } = m;
+  const { id, eatenAt, totalCarbs, bgBefore, photoUri, dose: _d, mealInsulin: _m, correctionInsulin: _c, insulinGivenAt: _g, insulinLoggedBy: _b, createdBy: _w, changes: _x, ...rest } = m;
   return { patient_id: patientId, id, eaten_at: eatenAt, total_carbs: totalCarbs, bg_before: bgBefore, data: { ...rest, hasPhoto: !!photoUri } };
 }
 
@@ -58,21 +83,22 @@ export function rowToMeal(r: MealRow, a: ApprovalRow | undefined, i: InsulinRow 
     correctionInsulin: i?.correction_units ?? null,
     insulinGivenAt: i?.given_at ?? null,
     insulinLoggedBy: i?.logged_by ?? null,
-    changes: changes?.map((x) => ({ what: x.what, value: x.value, at: x.happened_at, changedAt: new Date(x.changed_at).toISOString(), byAdult: x.by_adult, settled: !!x.settled_at })),
+    createdBy: r.created_by ?? null,
+    changes: changes?.map((x) => ({ what: x.what, value: x.value, at: x.happened_at, changedAt: new Date(x.changed_at).toISOString(), byAdult: x.by_adult, by: x.changed_by ?? null, settled: !!x.settled_at })),
   };
 }
 
 export const mealKey = (id: string) => `meal:${id}`;
 export type NewOp = Op extends infer T ? (T extends Op ? Omit<T, 'id'> : never) : never;
 
-/** What saving a meal means for the server. Insulin typed in the editor counts only from an adult. */
-export function mealOps(patientId: string, role: LinkRole, prev: Meal | undefined, next: Meal): NewOp[] {
+/** What saving a meal means for the server. Insulin typed in the editor counts only from someone who may approve. */
+export function mealOps(patientId: string, approves: boolean, prev: Meal | undefined, next: Meal): NewOp[] {
   const key = mealKey(next.id);
   const ops: NewOp[] = [{ t: 'upsert', key, table: 'meals', row: mealToRow(patientId, next) }];
   if (next.photoUri?.startsWith('data:') && next.photoUri !== prev?.photoUri)
     ops.push({ t: 'upsert', key, table: 'meal_photos', row: { patient_id: patientId, meal_id: next.id, data: next.photoUri } });
   const changed = (next.mealInsulin ?? null) !== (prev?.mealInsulin ?? null) || (next.correctionInsulin ?? null) !== (prev?.correctionInsulin ?? null);
-  if (role !== 'child' && changed)
+  if (approves && changed)
     ops.push({ t: 'rpc', key, fn: 'log_insulin', args: { p_patient: patientId, p_meal: next.id, p_meal_units: next.mealInsulin, p_correction_units: next.correctionInsulin, p_at: next.insulinGivenAt ?? next.eatenAt } });
   return ops;
 }
@@ -101,9 +127,12 @@ const REFUSAL_HE: Record<string, string> = {
   no_meal: 'הארוחה הזו כבר לא קיימת.',
   bad_code: 'הקוד לא נכון או שפג תוקפו. מבקשים קוד חדש.',
   too_many: 'יותר מדי ניסיונות. מנסים שוב בעוד שעה.',
-  sign_in_first: 'הקוד הזה הוא להורה נוסף. צריך להתחבר קודם עם מייל.',
-  already: 'המכשיר הזה כבר מחובר ליומן הזה.',
+  sign_in_first: 'הקוד הזה הוא למבוגר. צריך להתחבר קודם עם מייל.',
+  already: 'כבר יש לך גישה ליומן הזה.',
   owner: 'אי אפשר להסיר את מי שפתח את היומן.',
+  bad_time: 'התאריך לא מתאים. בוחרים תאריך בין מחר לשנתיים מהיום.',
+  already_measured: 'כבר נרשם סוכר אחרי הארוחה הזו.',
+  too_many_profiles: 'הגעתם למספר המרבי של יומנים בחשבון אחד.',
   offline: 'אין חיבור לאינטרנט. מנסים שוב כשהחיבור חוזר.',
   signed_out: 'צריך להתחבר מחדש.',
   rate: 'נשלחו יותר מדי מיילים. מנסים שוב בעוד כמה דקות.',

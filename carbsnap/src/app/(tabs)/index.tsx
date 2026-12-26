@@ -5,8 +5,9 @@ import { DemoBanner } from '../../features/demo/DemoBanner';
 import { DayBanner } from '../../features/home/DayBanner';
 import { ChildHome } from '../../features/home/ChildHome';
 import { ParentHome } from '../../features/home/ParentHome';
+import { ProfileSwitch } from '../../features/family/ProfileSwitch';
 import { SyncNote } from '../../features/home/SyncNote';
-import { useAudience, useStore } from '../../store/store';
+import { useAudience, useCan, useStore } from '../../store/store';
 import { Icon } from '../../ui/Icon';
 import { Screen } from '../../ui/Layout';
 import { Segmented } from '../../ui/Segmented';
@@ -17,6 +18,7 @@ export default function Today() {
   const c = useColors();
   const { state, setView } = useStore();
   const audience = useAudience();
+  const can = useCan();
   // Approvals and calculations expire, so the screen re-reads the clock.
   const [, tick] = useState(0);
   useEffect(() => {
@@ -34,13 +36,15 @@ export default function Today() {
 
   return (
     <Screen wide={audience !== 'child'} title={audience === 'child' ? (name ? `היי ${name}` : 'היי') : undefined}
-      banner={audience === 'child' ? undefined : <DayBanner title={audience === 'parent' && name ? `היום של ${name}` : 'היום'} trailing={settings} />}
+      trailing={audience === 'child' && can('settings.view') && state.link ? settings : undefined}
+      banner={audience === 'child' ? undefined : <DayBanner title={audience !== 'adult' && name ? `היום של ${name}` : 'היום'} trailing={settings} />}
     >
       {/* The diary was opened a moment ago. */}
       <Burst on={!state.isDemo && justNow(state.profile?.disclaimerAcceptedAt)} />
       <DemoBanner />
       <SyncNote />
-      {audience !== 'adult' && !state.link ? (
+      <ProfileSwitch />
+      {audience !== 'adult' && audience !== 'care' && !state.link ? (
         <Segmented value={audience} onChange={setView} options={[{ value: 'parent', label: 'מסך ההורה' }, { value: 'child', label: 'מסך הילד' }]} />
       ) : null}
       {audience === 'child' ? <ChildHome /> : <ParentHome self={audience === 'adult'} />}

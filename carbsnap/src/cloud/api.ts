@@ -1,6 +1,7 @@
 import { newId } from '../domain/id';
 import { cloud } from './client';
-import { refusalText, type LinkRole, type Op, type Snapshot } from './rows';
+import type { Permission, Preset } from '../domain/access';
+import { refusalText, type AuditRow, type Op, type ProfileRow, type Snapshot } from './rows';
 
 export class CloudError extends Error {
   constructor(public code: string) {
@@ -37,35 +38,13 @@ export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Pr
   return must<T>(await cloud!.rpc(fn, args));
 }
 
-/** Null when this account is no longer part of the diary. */
-export async function fetchRev(patientId: string): Promise<number | null> {
-  return must<{ rev: number }[]>(await cloud!.from('patients').select('rev').eq('id', patientId))[0]?.rev ?? null;
-}
-
-export async function fetchSnapshot(patientId: string): Promise<Snapshot | null> {
-  const from = (t: string, cols = '*') => cloud!.from(t).select(cols);
-  const [p, members, settings, meals, approvals, insulin, changes, saved] = await Promise.all([
-    from('patients').eq('id', patientId),
-    from('members').eq('patient_id', patientId).order('joined_at'),
-    from('patient_settings').eq('patient_id', patientId),
-    from('meals', 'id,eaten_at,total_carbs,bg_before,data').eq('patient_id', patientId).order('eaten_at', { ascending: false }).limit(500),
-    from('dose_approvals').eq('patient_id', patientId).is('revoked_at', null).order('approved_at', { ascending: false }).limit(500),
-    from('insulin_logs').eq('patient_id', patientId).order('given_at', { ascending: false }).limit(1000),
-    from('meal_changes').eq('patient_id', patientId).order('changed_at', { ascending: false }).limit(500),
-    from('saved_items').eq('patient_id', patientId),
-  ]);
-  const patient = must<Snapshot['patient'][]>(p)[0];
-  if (!patient) return null;
-  return {
-    patient,
-    members: must(members),
-    settings: must<{ data: Snapshot['settings'] }[]>(settings)[0]?.data ?? null,
-    meals: must(meals),
-    approvals: must(approvals),
-    insulin: must(insulin),
-    changes: must(changes),
-    saved: must(saved),
-  };
+/** Every diary this account can open now, with its version and whether something in it needs a look. */
+export const fetchProfiles = () => rpc<ProfileRow[]>('my_profiles');
+/** The diary as this person may see it. Null without access. */
+export const fetchSnapshot = (patientId: string) => rpc<Snapshot | null>('read_profile', { p_patient: patientId });
+/** Changes to access and to the medical settings, newest first. */
+export async function fetchHistory(patientId: string): Promise<AuditRow[]> {
+  return must(await cloud!.from('audit_events').select('id,actor,action,target,before,after,at').eq('patient_id', patientId).order('id', { ascending: false }).limit(200));
 }
 
 // Photos are fetched one by one when they are shown.
@@ -101,21 +80,24 @@ export async function ensurePhoneSession(): Promise<void> {
   const { error } = await cloud!.auth.signInAnonymously();
   if (error) throw new CloudError(error.status === 429 ? 'too_many' : 'offline');
 }
-export async function myDiary(): Promise<{ patientId: string; role: LinkRole } | null> {
-  const me = await whoAmI();
-  if (!me) return null;
-  const rows = must<{ patient_id: string; role: LinkRole }[]>(await cloud!.from('members').select('patient_id,role').eq('user_id', me.id).order('joined_at').limit(1));
-  return rows[0] ? { patientId: rows[0].patient_id, role: rows[0].role } : null;
-}
-export async function join(code: string, label = ''): Promise<{ patientId: string; role: LinkRole }> {
-  const r = await rpc<{ error?: string; patient_id: string; role: LinkRole }>('join_patient', { p_code: code, p_label: label });
+/** What a code would open, shown before the person agrees. */
+export interface Offer { preset: Preset; permissions: Permission[]; until: string | null; people: { name: string; kind: 'child' | 'adult' }[] }
+/** Without consent an adult gets the offer back, and the code stays good. */
+export async function join(code: string, label = '', consent: string | null = null): Promise<{ patientId: string } | { offer: Offer }> {
+  const r = await rpc<{ error?: string; patient_id: string } & Offer>('join_patient', { p_code: code, p_label: label, p_consent: consent });
+  if (r.error === 'consent_needed') return { offer: r };
   if (r.error) throw new CloudError(r.error);
-  return { patientId: r.patient_id, role: r.role };
+  return { patientId: r.patient_id };
 }
 export const signOut = async () => {
   photos.clear();
   await cloud?.auth.signOut({ scope: 'local' });
 };
+/** Ends every other phone and browser of this account. This one stays. */
+export async function signOutOthers(): Promise<void> {
+  const { error } = await cloud!.auth.signOut({ scope: 'others' });
+  if (error) throw new CloudError('offline');
+}
 export const makeOp = <T extends object>(o: T) => ({ ...o, id: newId() });
 
 /** What to tell the person when a call fails. */

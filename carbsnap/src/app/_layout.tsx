@@ -28,6 +28,10 @@ function Gate() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="meal/[id]" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="invite" />
+        <Stack.Screen name="person" />
+        <Stack.Screen name="people" />
+        <Stack.Screen name="add-child" />
       </Stack.Protected>
       <Stack.Protected guard={!onboarded} redirectTo={firstScreen.path}>
         <Stack.Screen name="welcome" />

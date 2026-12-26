@@ -84,7 +84,10 @@ export interface MealChange {
   /** When it was injected or measured. */
   at: string;
   changedAt: string;
+  /** Someone who may approve amounts. A low replaced by anyone else stands until it is measured again. */
   byAdult: boolean;
+  /** In a shared diary: whose phone replaced it. */
+  by?: string | null;
   /** A low that an adult saw and then measured again. */
   settled?: boolean;
 }
@@ -107,6 +110,8 @@ export interface Meal {
   bgAfterAt: string | null;
   dose?: ApprovedDose | null;
   insulinGivenAt?: string | null;
+  /** In a shared diary: who added the meal. */
+  createdBy?: string | null;
   /** In a shared diary: the member whose phone logged the insulin. */
   insulinLoggedBy?: string | null;
   /** Insulin and glucose values that were later replaced or erased, oldest first. */

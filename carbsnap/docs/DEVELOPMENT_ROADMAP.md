@@ -41,6 +41,8 @@ Done: F1–F5, F10, F15, F18, CI, the test preset. Open: the 50 weighed plates, 
 | Acceptance | Two parents, two children and a grandparent who sees one child, on five devices · revoked access gone on the next request · every change visible in the history |
 | Security review | Full access matrix, on the database directly |
 
+**Status, 2026-12-26: built and tested on a local server.** The acceptance scenario passed on five separate browsers. Not done: text files for a second language and direction (F16), which moves to its own step, and a list of signed-in devices by name (there is "sign out everywhere else"). Not tested: a hosted server and real phones.
+
 ## Phase 2 – Food intelligence and journal
 
 | | |

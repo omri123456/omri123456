@@ -9,7 +9,7 @@ import { ClinicCard } from '../../features/clinic/ClinicCard';
 import { downloadText, printHtml } from '../../features/clinic/exportFile';
 import { CLAUDE_PAGE } from '../../features/recognize/claudePage';
 import { DemoBanner } from '../../features/demo/DemoBanner';
-import { useStore } from '../../store/store';
+import { useCan, useStore } from '../../store/store';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { Row, Screen, Section } from '../../ui/Layout';
@@ -22,12 +22,13 @@ const ddmm = (d: Date) => d.toLocaleDateString('he-IL', { day: '2-digit', month:
 
 export default function Log() {
   const { state, setClinicVisit } = useStore();
+  const can = useCan();
   const settings = state.settings!;
   const unit = settings.glucoseUnit;
   const [view, setView] = useState<'meals' | 'clinic' | 'patterns'>('meals');
   const params = useLocalSearchParams<{ view?: string }>();
   useEffect(() => {
-    if (params.view === 'clinic') setView('clinic');
+    if (params.view === 'clinic' && can('report.export')) setView('clinic');
   }, [params.view]);
   const [visitText, setVisitText] = useState(state.clinicVisit?.visitDate ?? '');
   const [visitError, setVisitError] = useState<string | null>(null);
@@ -58,10 +59,10 @@ export default function Log() {
               patientName: state.profile?.displayName ?? '',
               visitDate: ddmm(parseLocalDate(visit.visitDate)),
               periodLabel: `${ddmm(w.start)} עד ${ddmm(addDays(w.end, -1))}`,
-              settingsSummary: `${settings.deliveryMethod === 'pump' ? `משאבה ${settings.pumpModel}` : 'עטים'}${settings.cgmModel ? ` · חיישן ${settings.cgmModel}` : ''}${settings.insulinType ? ` · ${settings.insulinType}` : ''}${settings.icrSchedule.length ? ` · יחס פחמימה: ${settings.icrSchedule.map((e) => `${e.start} 1:${e.icr}`).join(', ')} · ISF ${formatGlucose(settings.isf, unit)} ${unit} · יעד ${formatGlucose(settings.targetBg, unit)} ${unit}` : ''}`,
+              settingsSummary: !can('settings.view') ? '' : `${settings.deliveryMethod === 'pump' ? `משאבה ${settings.pumpModel}` : 'עטים'}${settings.cgmModel ? ` · חיישן ${settings.cgmModel}` : ''}${settings.insulinType ? ` · ${settings.insulinType}` : ''}${settings.icrSchedule.length ? ` · יחס פחמימה: ${settings.icrSchedule.map((e) => `${e.start} 1:${e.icr}`).join(', ')} · ISF ${formatGlucose(settings.isf, unit)} ${unit} · יעד ${formatGlucose(settings.targetBg, unit)} ${unit}` : ''}`,
             }),
           );
-    if (ok) setClinicVisit({ ...visit, exportedAt: new Date().toISOString() });
+    if (ok && can('settings.edit')) setClinicVisit({ ...visit, exportedAt: new Date().toISOString() });
     setExportMsg(ok ? (kind === 'pdf' ? 'בחלון ההדפסה בוחרים "שמירה כ-PDF".' : 'הקובץ ירד למכשיר.') : CLAUDE_PAGE ? 'הקובץ לא נשמר.' : 'הייצוא יגיע בגרסת הטלפון.');
   };
 
@@ -74,10 +75,16 @@ export default function Log() {
     return days.length ? days[days.length - 1] : today;
   });
 
+  const tabs: { value: typeof view; label: string }[] = [
+    { value: 'meals', label: 'ארוחות' },
+    ...(can('report.export') ? [{ value: 'clinic' as const, label: 'ביקורת' }] : []),
+    ...(can('glucose.view') ? [{ value: 'patterns' as const, label: 'דפוסים' }] : []),
+  ];
+
   return (
     <Screen title="יומן">
       <DemoBanner />
-      <Segmented value={view} onChange={setView} options={[{ value: 'meals', label: 'ארוחות' }, { value: 'clinic', label: 'ביקורת' }, { value: 'patterns', label: 'דפוסים' }]} />
+      {tabs.length > 1 ? <Segmented value={view} onChange={setView} options={tabs} /> : null}
 
       {view === 'meals' ? <WeekDiary meals={state.meals} day={day} now={now} onDay={setDay} /> : null}
 
@@ -99,7 +106,7 @@ export default function Log() {
               </View>
             </Section>
           ) : null}
-          <Section heading="תאריך הביקורת" footer="שבוע לפני התאריך נפתח שבוע מעקב, והאפליקציה מראה מה חסר ביומן.">
+          {!can('settings.edit') ? (visit ? null : <Text tone="secondary">עוד לא נקבע תאריך לביקורת. ההורים קובעים אותו.</Text>) : <Section heading="תאריך הביקורת" footer="שבוע לפני התאריך נפתח שבוע מעקב, והאפליקציה מראה מה חסר ביומן.">
             <View style={{ gap: space.md }}>
               <Field label="תאריך" inputType="date" value={visitText} onChangeText={setVisitText} error={visitError} placeholder="2027-01-15" />
               <Row style={{ flexWrap: 'wrap' }}>
@@ -107,7 +114,7 @@ export default function Log() {
                 {visit ? <Button kind="plain" label="הסרה" onPress={() => { setClinicVisit(null); setVisitText(''); }} /> : null}
               </Row>
             </View>
-          </Section>
+          </Section>}
         </>
       ) : null}
 

@@ -1,3 +1,5 @@
+import type { Member } from '../../cloud/rows';
+import { isPatientPhone } from '../../domain/access';
 import { glucoseBand, isLow } from '../../domain/glucose';
 import type { MealLoop } from '../../domain/mealLoop';
 import type { GlucoseUnit, Meal, MealChange } from '../../domain/types';
@@ -25,17 +27,25 @@ export function loopText(loop: MealLoop, who: { name: string; self: boolean }, u
 export const lateText = (loop: MealLoop) =>
   loop.late && loop.insulin.state === 'given' ? `אוכל עשיר בשומן או בחלבון יכול להעלות את הסוכר גם מאוחר יותר. שווה להסתכל שוב בין ${at(loop.late.from)} ל-${at(loop.late.until)}.` : null;
 
-/** Whose phone the injection was logged from, when that is known and useful. */
-export function loggedBy(meal: Meal, members: { user_id: string; role: string; label: string }[], me: string | undefined, child: string): string | null {
-  const m = meal.insulinLoggedBy ? members.find((x) => x.user_id === meal.insulinLoggedBy) : undefined;
+type Person = Pick<Member, 'user_id' | 'preset' | 'label'>;
+/** "מהטלפון של סבתא", or null when this phone may not know who it was. */
+function fromPhone(userId: string | null | undefined, members: Person[], me: string | undefined, child: string): string | null {
+  const m = userId ? members.find((x) => x.user_id === userId) : undefined;
   if (!m) return null;
-  if (m.user_id === me) return 'נרשם מהטלפון הזה';
-  if (m.role === 'child') return `נרשם מהטלפון של ${child}`;
-  return `נרשם מהטלפון של ${m.label || 'מבוגר אחר'}`;
+  if (m.user_id === me) return 'מהטלפון הזה';
+  return `מהטלפון של ${isPatientPhone(m.preset) || m.preset === 'self' ? child : m.label || 'מבוגר אחר'}`;
 }
 
-/** One replaced value, as a full sentence: what it was, when it was changed, and from which side. */
-export function changeLine(x: MealChange, unit: GlucoseUnit, child: string): string {
+/** Whose phone the injection was logged from, when that is known and useful. */
+export function loggedBy(meal: Meal, members: Person[], me: string | undefined, child: string): string | null {
+  const from = fromPhone(meal.insulinLoggedBy, members, me, child);
+  return from && `נרשם ${from}`;
+}
+
+/** One replaced value, as a full sentence: what it was, when it was changed, and from whose phone. */
+export function changeLine(x: MealChange, unit: GlucoseUnit, child: string, members: Person[] = [], me?: string): string {
   const was = x.what === 'insulin' ? `אינסולין ${x.value} יח׳` : `סוכר ${x.what === 'before' ? 'לפני' : 'אחרי'} ${formatGlucose(x.value, unit)}`;
-  return `${was}. שונה ב-${timeLabel(x.changedAt)}, ${x.byAdult ? 'על ידי מבוגר' : `מהצד של ${child}`}.`;
+  // Without names there are only two sides: whoever may approve, and the child's screen on the same device.
+  const from = fromPhone(x.by, members, me, child) ?? (x.byAdult ? 'על ידי מבוגר' : x.by ? null : `מהצד של ${child}`);
+  return `${was}. שונה ב-${timeLabel(x.changedAt)}${from ? `, ${from}` : ''}.`;
 }

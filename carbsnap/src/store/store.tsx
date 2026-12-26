@@ -1,19 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState as NativeAppState, Platform } from 'react-native';
-import { CloudError, fetchRev, fetchSnapshot, makeOp, myDiary, rememberPhoto, rpc, runOp, signOut, whoAmI } from '../cloud/api';
+import { CloudError, fetchProfiles, fetchSnapshot, makeOp, rememberPhoto, rpc, runOp, signOut, whoAmI } from '../cloud/api';
 import { cloud } from '../cloud/client';
-import { mealKey, mealOps, mergeMeals, refusalText, type LinkRole, type Member, type Op, type Snapshot } from '../cloud/rows';
+import { mealKey, mealOps, mergeMeals, refusalText, type Member, type Op, type ProfileRow, type Snapshot } from '../cloud/rows';
 import type { DemoWeek } from '../demo/demoWeek';
+import { isPatientPhone, type Permission, type Preset } from '../domain/access';
 import { approveDose, markGiven } from '../domain/dose';
 import { settle, withChanges } from '../domain/history';
 import { newId } from '../domain/id';
+import { logAfter } from '../domain/mealLoop';
 import type { ClinicVisit, Food, GlucoseReading, Meal, PatientSettings, Profile, SavedMeal } from '../domain/types';
 
 export interface Link {
   patientId: string;
+  familyId: string;
+  kind: 'child' | 'adult';
   userId: string;
-  role: LinkRole;
+  grantId: string;
+  preset: Preset;
+  permissions: Permission[];
+  until: string | null;
   owner: boolean;
 }
 
@@ -32,12 +39,16 @@ export interface AppState {
   /** The shared diary this phone belongs to. Null: everything stays on this device. */
   link: Link | null;
   members: Member[];
+  /** Every diary this account can open. */
+  profiles: ProfileRow[];
+  /** Whether food photos and messages may be sent for recognition. Asked the first time it is needed. */
+  photosAllowed: boolean;
   /** Changes made here that the server hasn't confirmed yet. */
   outbox: Op[];
 }
 
 const EMPTY: AppState = {
-  profile: null, settings: null, foods: [], meals: [], savedMeals: [], clinicVisit: null, readings: [], isDemo: false, view: null, link: null, members: [], outbox: [],
+  profile: null, settings: null, foods: [], meals: [], savedMeals: [], clinicVisit: null, readings: [], isDemo: false, view: null, link: null, members: [], profiles: [], photosAllowed: false, outbox: [],
 };
 const KEY = 'carbsnap:v1';
 const POLL_MS = 15_000;
@@ -66,6 +77,8 @@ interface Store {
   removeFood: (id: string) => void;
   saveMeal: (meal: Meal) => void;
   deleteMeal: (id: string) => void;
+  /** Glucose now, for a meal that has none after it. Also from someone who may add but not edit. */
+  measuredAfter: (meal: Meal, mgdl: number) => void;
   /** `rechecked`: a low was on the screen and `bg` was typed after it. Approving waits for the server, so a parent knows it really reached the child. Resolves to a problem to show, or null. */
   approve: (meal: Meal, units: number, calculated: number | null, bg: number | null, alsoGiven: boolean, rechecked: boolean) => Promise<string | null>;
   revoke: (meal: Meal) => Promise<string | null>;
@@ -79,34 +92,47 @@ interface Store {
   resetAll: () => void;
   /** Turns the diary on this device into a shared one. */
   shareDiary: () => Promise<void>;
-  /** Opens a diary this account already belongs to, replacing what is on this device. */
-  openDiary: (patientId: string, role: LinkRole) => Promise<void>;
+  /** Opens a diary this account has access to, replacing what is on this device. */
+  openDiary: (patientId: string) => Promise<void>;
+  /** Moves to another diary of this account. Resolves to a problem to show, or null. */
+  switchTo: (patientId: string) => Promise<string | null>;
+  /** After this diary was deleted or left: opens another one of this account, or goes back to the start. */
+  closeDiary: () => Promise<void>;
+  /** Resolves to a problem to show, or null. */
+  allowPhotos: (on: boolean) => Promise<string | null>;
   refresh: () => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
 
+/** What someone who may not see the medical settings has in their place. Nothing is calculated from it. */
+const NO_SETTINGS: PatientSettings = { deliveryMethod: 'pens', pumpModel: '', cgmModel: '', insulinType: '', icrSchedule: [], isf: 0, targetBg: 0, insulinDurationHours: 0, glucoseUnit: 'mg/dL' };
+
 function applySnapshot(s: AppState, snap: Snapshot): AppState {
   if (!s.link || s.link.patientId !== snap.patient.id) return s;
   const pending = new Set(s.outbox.map((o) => o.key));
-  const role = s.link.role === 'guardian' ? 'parent' : s.link.role === 'self' ? 'adult' : 'kid';
+  const { preset, permissions, until, grant_id } = snap.access;
+  const role = snap.patient.kind === 'adult' ? 'adult' : preset === 'child' ? 'kid' : preset === 'teen' ? 'teen' : 'parent';
   return {
     ...s,
-    link: { ...s.link, owner: snap.patient.owner_id === s.link.userId },
+    link: { ...s.link, familyId: snap.patient.family_id, kind: snap.patient.kind, grantId: grant_id, preset, permissions, until, owner: snap.patient.owner_id === s.link.userId },
     members: snap.members,
+    photosAllowed: snap.photos,
     profile: {
       disclaimerAcceptedAt: s.profile?.disclaimerAcceptedAt ?? new Date().toISOString(),
       showGlucose: s.profile?.showGlucose,
       role,
       displayName: pending.has('profile') ? (s.profile?.displayName ?? '') : snap.patient.display_name,
     },
-    settings: pending.has('settings') ? s.settings : (snap.settings ?? s.settings),
+    settings: pending.has('settings') ? s.settings : { ...NO_SETTINGS, ...snap.settings },
     clinicVisit: pending.has('clinic') ? s.clinicVisit : snap.patient.clinic,
     meals: mergeMeals(s.meals, snap, s.outbox),
     foods: pending.has('saved') ? s.foods : snap.saved.filter((x) => x.kind === 'food').map((x) => x.data as Food),
     savedMeals: pending.has('saved') ? s.savedMeals : snap.saved.filter((x) => x.kind === 'meal').map((x) => x.data as SavedMeal),
   };
 }
+
+const newLink = (patientId: string, userId: string): Link => ({ patientId, userId, familyId: '', kind: 'child', grantId: '', preset: 'viewer', permissions: [], until: null, owner: false });
 
 /** Where the app opens once a profile exists. The welcome screen is gone by then, so it cannot navigate itself. */
 export const firstScreen: { path: '/' | '/capture' } = { path: '/' };
@@ -128,7 +154,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
-        if (raw) update(() => ({ ...EMPTY, ...JSON.parse(raw) }));
+        if (!raw) return;
+        const kept: AppState = { ...EMPTY, ...JSON.parse(raw) };
+        // A link from before access was given right by right. The diary itself is on the server: signing in opens it.
+        if (!kept.link || kept.link.permissions) update(() => kept);
       })
       .catch(() => {})
       .finally(() => {
@@ -147,18 +176,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const running = useRef<Promise<void> | null>(null);
   const again = useRef(false);
 
+  /** Shows another diary in place of this one. Preferences of this phone stay. */
+  const show = useCallback((snap: Snapshot, userId: string, profiles: ProfileRow[]) => {
+    const { profile } = latest.current;
+    rev.current = snap.patient.rev;
+    update(() => applySnapshot({ ...EMPTY, profile, profiles, link: newLink(snap.patient.id, userId) }, snap));
+    setSync({ at: Date.now(), problem: null });
+  }, [update]);
+
+  /** This phone can no longer open its diary. Nothing of it stays here. */
+  const close = useCallback(async (userId: string | null, why: string | null) => {
+    const left = latest.current.link?.patientId;
+    const profiles = userId ? (await fetchProfiles()).filter((p) => p.id !== left) : [];
+    const snap = profiles[0] ? await fetchSnapshot(profiles[0].id) : null;
+    if (snap) show(snap, userId!, profiles);
+    else {
+      await signOut();
+      update(() => EMPTY);
+    }
+    if (why) setNotice(why);
+  }, [show, update]);
+
   const pass = useCallback(async () => {
     const link = latest.current.link;
     if (!cloud || !link) return;
+    /** Access for a limited time ends also on a phone that is offline. */
+    const lost = (problem: NonNullable<Sync['problem']>) =>
+      link.until && new Date(link.until).getTime() <= Date.now() ? close(null, 'הגישה ליומן הזה הסתיימה.') : setSync((x) => ({ ...x, problem }));
     const me = await whoAmI();
-    if (!me || me.id !== link.userId) return setSync((x) => ({ ...x, problem: 'signed_out' }));
+    if (!me || me.id !== link.userId) return lost('signed_out');
     let refused = false;
     // 1. Send what is waiting, in order. Stop at the first one that can't get through.
     for (;;) {
       const op = latest.current.outbox[0];
       if (!op || latest.current.link?.patientId !== link.patientId) break;
       const code = await runOp(op);
-      if (code === 'offline' || code === 'signed_out') return setSync((x) => ({ ...x, problem: code }));
+      if (code === 'offline' || code === 'signed_out') return lost(code);
       update((s) => ({ ...s, outbox: s.outbox.filter((o) => o.id !== op.id) }));
       if (code) {
         refused = true;
@@ -168,25 +221,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     // 2. Fetch only if something changed.
     try {
-      const r = await fetchRev(link.patientId);
-      const snap = r == null ? null : r === rev.current && !refused ? undefined : await fetchSnapshot(link.patientId);
+      const profiles = await fetchProfiles();
+      const here = profiles.find((p) => p.id === link.patientId);
+      const snap = !here ? null : here.rev === rev.current && !refused ? undefined : await fetchSnapshot(link.patientId);
       if (latest.current.link?.patientId !== link.patientId) return;
-      if (snap === null) {
-        // Removed from the diary, or it was deleted. Nothing of it stays on this phone.
-        await signOut();
-        update(() => EMPTY);
-        setNotice('המכשיר הזה כבר לא מחובר ליומן המשותף.');
-        return;
-      }
+      const name = latest.current.profile?.displayName?.trim();
+      if (snap === null) return await close(me.id, `הגישה ליומן${name ? ` של ${name}` : ''} הסתיימה.`);
+      if (JSON.stringify(profiles) !== JSON.stringify(latest.current.profiles)) update((s) => ({ ...s, profiles }));
       if (snap) {
         rev.current = snap.patient.rev;
         update((s) => applySnapshot(s, snap));
       }
       setSync({ at: Date.now(), problem: null });
     } catch (e) {
-      setSync((x) => ({ ...x, problem: e instanceof CloudError && e.code === 'signed_out' ? 'signed_out' : 'offline' }));
+      await lost(e instanceof CloudError && e.code === 'signed_out' ? 'signed_out' : 'offline');
     }
-  }, [update]);
+  }, [update, close]);
 
   /** One pass at a time. A request during a pass runs one more after it. */
   const refresh = useCallback((): Promise<void> => {
@@ -246,8 +296,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     /** Sends one decision straight to the server and waits for its answer. */
     const decide = async (fn: string, args: (link: Link) => Record<string, unknown>): Promise<string | null> => {
+      const asked = latest.current.link?.patientId;
       await refresh();
-      const link = latest.current.link!;
+      const link = latest.current.link;
+      // Access may have ended, or been narrowed, while the amount was on the screen.
+      if (!link || link.patientId !== asked) return refusalText('not_allowed');
       if (latest.current.outbox.length) return refusalText('offline');
       try {
         await rpc(fn, args(link));
@@ -271,14 +324,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         change((s) => ({ ...s, profile }), (l, s) => (profile.displayName === s.profile?.displayName ? [] : [{ t: 'update', key: 'profile', table: 'patients', values: { display_name: profile.displayName }, match: { id: l.patientId } }])),
       addFood: (food) => {
         const f = { ...food, id: newId() };
-        // A child's own food stays on the child's phone; the meal it was used in carries its values.
-        change((s) => ({ ...s, foods: [...s.foods, f] }), (l) => (l.role === 'child' ? [] : saved(l, 'food', f)));
+        // Food added by someone who can't edit stays on their phone; the meal it was used in carries its values.
+        change((s) => ({ ...s, foods: [...s.foods, f] }), (l) => (l.permissions.includes('meals.edit_all') ? saved(l, 'food', f) : []));
         return f;
       },
       removeFood: (id) => change((s) => ({ ...s, foods: s.foods.filter((f) => f.id !== id) }), (l) => unsaved(l, 'food', id)),
       saveMeal: (meal) => {
         if (meal.photoUri?.startsWith('data:')) rememberPhoto(meal.id, meal.photoUri);
-        change((s) => putMeal(s, withChanges(s.meals.find((m) => m.id === meal.id), meal, audienceOf(s) !== 'child', new Date())), (l, s) => mealOps(l.patientId, l.role, s.meals.find((m) => m.id === meal.id), meal));
+        change((s) => {
+          const prev = s.meals.find((m) => m.id === meal.id);
+          return putMeal(s, withChanges(prev, { ...meal, createdBy: prev ? prev.createdBy : (s.link?.userId ?? null) }, approves(s), new Date()));
+        }, (l, s) => mealOps(l.patientId, approves(s), s.meals.find((m) => m.id === meal.id), meal));
+      },
+      measuredAfter: (meal, mgdl) => {
+        const next = logAfter(meal, mgdl, new Date());
+        change((s) => putMeal(s, withChanges(meal, next, approves(s), new Date())), (l, s) => (l.permissions.includes('meals.edit_all') ? mealOps(l.patientId, approves(s), meal, next)
+          : [{ t: 'rpc', key: mealKey(meal.id), fn: 'log_after', args: { p_patient: l.patientId, p_meal: meal.id, p_mgdl: mgdl, p_at: next.bgAfterAt } }]));
       },
       deleteMeal: (id) =>
         change((s) => ({ ...s, meals: s.meals.filter((m) => m.id !== id) }), (l) => [{ t: 'rpc', key: mealKey(id), fn: 'delete_meal', args: { p_patient: l.patientId, p_meal: id } }]),
@@ -305,7 +366,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       addSavedMeal: (m) => {
         const x = { ...m, id: newId() };
-        change((s) => ({ ...s, savedMeals: [...s.savedMeals, x] }), (l) => (l.role === 'child' ? [] : saved(l, 'meal', x)));
+        change((s) => ({ ...s, savedMeals: [...s.savedMeals, x] }), (l) => (l.permissions.includes('meals.edit_all') ? saved(l, 'meal', x) : []));
       },
       removeSavedMeal: (id) => change((s) => ({ ...s, savedMeals: s.savedMeals.filter((m) => m.id !== id) }), (l) => unsaved(l, 'meal', id)),
       setClinicVisit: (clinicVisit) => change((s) => ({ ...s, clinicVisit }), (l) => [{ t: 'update', key: 'clinic', table: 'patients', values: { clinic: clinicVisit }, match: { id: l.patientId } }]),
@@ -320,28 +381,54 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const me = await whoAmI();
         if (!me || me.anonymous) throw new CloudError('signed_out');
         if (!s.profile || !s.settings || s.isDemo) throw new CloudError('failed');
-        const role: LinkRole = s.profile.role === 'adult' ? 'self' : 'guardian';
-        const patientId = await rpc<string>('create_patient', { p_name: s.profile.displayName, p_role: role, p_settings: s.settings, p_consent: CONSENT_VERSION });
-        const link: Link = { patientId, userId: me.id, role, owner: true };
+        const self = s.profile.role === 'adult';
+        const patientId = await rpc<string>('create_patient', { p_name: s.profile.displayName, p_role: self ? 'self' : 'guardian', p_settings: s.settings, p_consent: CONSENT_VERSION, p_photos: s.photosAllowed });
+        const snap = await fetchSnapshot(patientId);
+        if (!snap) throw new CloudError('failed');
+        const link = applySnapshot({ ...s, link: newLink(patientId, me.id) }, snap).link!;
         for (const m of s.meals) if (m.photoUri?.startsWith('data:')) rememberPhoto(m.id, m.photoUri);
         const ops: NewOp[] = [
-          ...s.meals.flatMap((m) => mealOps(patientId, role, undefined, m)),
+          ...s.meals.flatMap((m) => mealOps(patientId, true, undefined, m)),
           ...s.foods.flatMap((f) => saved(link, 'food', f)),
           ...s.savedMeals.flatMap((m) => saved(link, 'meal', m)),
           ...(s.clinicVisit ? [{ t: 'update', key: 'clinic', table: 'patients', values: { clinic: s.clinicVisit }, match: { id: patientId } }] : []),
         ];
         update((x) => ({ ...x, link, view: null, outbox: ops.map((o) => makeOp(o) as Op) }));
       },
-      openDiary: async (patientId, role) => {
+      openDiary: async (patientId) => {
         const me = await whoAmI();
-        const snap = me && (await fetchSnapshot(patientId));
+        const [snap, profiles] = me ? await Promise.all([fetchSnapshot(patientId), fetchProfiles()]) : [null, []];
         if (!me || !snap) throw new CloudError('not_allowed');
-        update(() => applySnapshot({ ...EMPTY, link: { patientId, userId: me.id, role, owner: false } }, snap));
-        setSync({ at: Date.now(), problem: null });
+        show(snap, me.id, profiles);
+      },
+      switchTo: async (patientId) => {
+        // What was written here must reach its own diary first.
+        await refresh();
+        const { link, outbox } = latest.current;
+        if (!link || outbox.length) return refusalText('offline');
+        try {
+          const [snap, profiles] = await Promise.all([fetchSnapshot(patientId), fetchProfiles()]);
+          if (!snap) return refusalText('not_allowed');
+          show(snap, link.userId, profiles);
+          return null;
+        } catch {
+          return refusalText('offline');
+        }
+      },
+      closeDiary: async () => close(latest.current.link?.userId ?? null, null),
+      allowPhotos: async (on) => {
+        const { link } = latest.current;
+        try {
+          if (link) await rpc('set_photo_analysis', { p_patient: link.patientId, p_on: on, p_version: CONSENT_VERSION });
+        } catch (e) {
+          return refusalText(e instanceof CloudError ? e.code : 'offline');
+        }
+        update((s) => ({ ...s, photosAllowed: on }));
+        return null;
       },
       refresh,
     };
-  }, [ready, state, sync, notice, update, refresh]);
+  }, [ready, state, sync, notice, update, refresh, show, close]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
@@ -352,13 +439,27 @@ export function useStore(): Store {
   return s;
 }
 
-/** Families have a parent side and a child side. An adult patient has one screen with both. */
+/**
+ * Which screens this phone shows. parent: sees and approves (also a caregiver who may approve). child: the child's own
+ * phone. care: someone who helps or only looks. adult: an adult patient, with both sides on one screen.
+ */
+export type Audience = 'parent' | 'child' | 'adult' | 'care';
 export const useAudience = () => audienceOf(useStore().state);
-function audienceOf(state: AppState): 'parent' | 'child' | 'adult' {
-  if (state.link) return state.link.role === 'guardian' ? 'parent' : state.link.role === 'self' ? 'adult' : 'child';
+function audienceOf(state: AppState): Audience {
+  if (state.link) {
+    const { preset, permissions } = state.link;
+    return preset === 'self' ? 'adult' : isPatientPhone(preset) ? 'child' : permissions.includes('care.approve') ? 'parent' : 'care';
+  }
   const role = state.profile?.role;
   if (role === 'adult' || !role) return 'adult';
   return state.view ?? (role === 'parent' ? 'parent' : 'child');
+}
+const approves = (s: AppState) => (s.link ? s.link.permissions.includes('care.approve') : audienceOf(s) !== 'child');
+
+/** What this phone may do in the open diary. A diary that is only on this device has no limits. */
+export function useCan(): (p: Permission) => boolean {
+  const { link } = useStore().state;
+  return (p) => !link || link.permissions.includes(p);
 }
 
 /** False when a linked phone hasn't heard from the server lately, so an approval it shows may have been cancelled. */
@@ -366,5 +467,3 @@ export function useIsFresh(): boolean {
   const { state, sync } = useStore();
   return !state.link || (sync.at != null && Date.now() - sync.at < FRESH_MS);
 }
-
-export { myDiary };
