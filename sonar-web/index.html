@@ -1,119 +1,109 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1117">
+<meta name="theme-color" content="#050b18">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Home Sonar</title>
-<meta name="claude:search" content="A phone web app that uses inaudible ultrasound chirps from the speaker and microphone as a short-range sonar. It shows a live range-versus-time heatmap, the distance to a moving person, and breathing rate with a waveform. Includes a synthetic demo mode, signal-quality meter, diagnostics and CSV export.">
+<meta name="claude:search" content="A phone web app that uses near-ultrasound chirps from the speaker and microphone as a short-range acoustic radar. Four modes share one live measurement: a radar with a person at the measured distance, a signal lab with waveform, spectrum, spectrogram and echo peaks, a dashboard with distance, motion and breathing charts, and a 3D hologram. Includes a synthetic demo, diagnostics, raw recording and CSV export.">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<div id="activeBar" class="active-bar" hidden>
-  <span class="dot"></span><span id="activeText">SENSING ACTIVE: microphone + ultrasound on</span>
-</div>
-
-<header>
+<body data-run="idle">
+<header class="top">
   <h1>Home Sonar</h1>
-  <span id="status" class="pill">idle</span>
+  <p id="active" class="active" hidden><i></i><span id="activeText"></span></p>
+  <button id="settingsBtn" class="icon" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
 </header>
 
+<div class="notes">
+  <div id="note" class="note" role="alert" hidden><span id="noteText"></span><button id="noteX" class="small">Dismiss</button></div>
+  <div id="fallback" class="note" role="alert" data-tone="warn" hidden><span>The chirp is barely reaching the microphone. Try 16–18 kHz? It is faintly audible.</span><button id="fbYes" class="small">Switch</button><button id="fbNo" class="small">Not now</button></div>
+</div>
+
 <main>
-  <section class="card controls">
-    <button id="startBtn" class="big">Start sensing</button>
-    <div class="row">
-      <button id="demoBtn" class="ghost">Demo (no mic)</button>
-      <button id="exportBtn" class="ghost" disabled>Export CSV <span id="rowCount"></span></button>
-    </div>
-    <button id="recBtn" class="ghost" hidden>Record 10 s for analysis</button>
-    <label class="field">Volume <span id="volVal">15%</span>
-      <input id="vol" type="range" min="0" max="100" step="1" value="15">
-    </label>
-    <label class="field">Band
-      <select id="band">
-        <option value="18000-20000" selected>18–20 kHz (default)</option>
-        <option value="16000-18000">16–18 kHz (fallback, faintly audible)</option>
-        <option value="19000-21000">19–21 kHz</option>
-        <option value="20000-22000">20–22 kHz (needs 48 kHz)</option>
-        <option value="custom">Custom…</option>
-      </select>
-    </label>
-    <div id="customBand" class="row" hidden>
-      <label class="field small">f0 (Hz) <input id="f0" type="number" min="10000" max="21800" step="100" value="18000"></label>
-      <label class="field small">f1 (Hz) <input id="f1" type="number" min="10500" max="22000" step="100" value="20000"></label>
-    </div>
-    <p class="note warn">🐾 Pets (dogs, cats, rodents) can hear 16–22 kHz. Don't run it near animals, and keep the volume low.</p>
-    <p class="note">🔒 Everything runs on this phone. No audio or data is uploaded. Only use it with people who know it's running.</p>
-  </section>
-
-  <div id="fallbackBanner" class="card banner" hidden>
-    <p><b>Weak echo signal at this band.</b> The speaker or mic may roll off above 18 kHz, or iOS may be filtering the mic.</p>
-    <button id="fallbackBtn">Switch to 16–18 kHz</button>
-  </div>
-  <div id="errorBox" class="card error" hidden></div>
-
-  <section class="readouts">
-    <div class="card readout">
-      <div class="label">Target</div>
-      <div id="targetVal" class="value">—</div>
-      <div id="targetSub" class="sub">no motion</div>
-    </div>
-    <div class="card readout">
-      <div class="label">Breathing</div>
-      <div id="breathVal" class="value">—</div>
-      <div id="breathSub" class="sub">needs ~12 s of stillness</div>
-    </div>
-    <div class="card readout">
-      <div class="label">Signal (direct path)</div>
-      <div id="snrVal" class="value">—</div>
-      <div class="meter"><div id="snrBar"></div></div>
-      <div id="snrSub" class="sub"></div>
+  <section id="m-radar" class="mode" role="tabpanel" aria-labelledby="t-radar">
+    <div class="scope-wrap"><div class="scope"><canvas class="base"></canvas><div class="sweep"></div><canvas class="live" role="img" aria-label="Radar. The phone is at the centre and distance is the radius."></canvas></div></div>
+    <div class="glass hud">
+      <div class="lead"><div><h2 class="st-title"></h2><p class="st-sub"></p></div><p class="big"><b class="st-dist">—</b> m</p></div>
+      <div class="stats"><div class="stat" data-k="signal"><span>Signal</span><b>—</b><small></small></div><div class="stat" data-k="conf"><span>Confidence</span><b>—</b><small></small></div><div class="stat" data-k="breath"><span>Breathing</span><b>—</b><small></small></div></div>
+      <p class="fine">Distance only: one phone can't sense direction.</p>
     </div>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Radar</h2><span id="radarState" class="sub">idle</span></div>
-    <canvas id="radar"></canvas>
-    <div class="row"><span class="sub">Confidence</span><div class="meter grow"><div id="cBar"></div></div><span id="cVal" class="sub"></span></div>
-    <p class="note">Distance only. One speaker and one mic can't tell direction, so a person can be anywhere on the highlighted arc. Same room only, because sound doesn't pass through walls.</p>
+  <section id="m-signal" class="mode scroll" role="tabpanel" aria-labelledby="t-signal">
+    <div class="glass strip"><div><b>—</b><span>SNR</span></div><div><b>—</b><span>Sampling rate</span></div><div><b>—</b><span>Time of flight</span></div><div><b>—</b><span>Latency</span></div><div><b>—</b><span>DSP time</span></div></div>
+    <div class="chips" role="group" aria-label="Show or hide graphs"></div>
+    <div class="bar"><div class="seg" data-seg="hist" role="group" aria-label="History window"><button data-v="10">10 s</button><button data-v="30">30 s</button><button data-v="60">60 s</button></div><div class="seg" data-seg="win" role="group" aria-label="Chirp window"><button data-v="5">5 ms</button><button data-v="15">15 ms</button><button data-v="43">43 ms</button></div><button class="freeze small" aria-pressed="false">Freeze</button></div>
+    <div class="plots"></div>
   </section>
 
-  <section class="card">
-    <div class="card-head">
-      <h2>Range vs time</h2>
-      <div class="seg">
-        <button id="modeMotion" class="on">Motion</button><button id="modeEcho">Echo</button>
-      </div>
-    </div>
-    <div class="heatwrap">
-      <canvas id="heat"></canvas>
-      <div id="axis" class="axis"></div>
-    </div>
-    <div class="row hint">
-      <span id="lockInfo">Tap the map to pick a distance for breathing (auto otherwise)</span>
-      <button id="unlockBtn" class="chip" hidden>Auto ✕</button>
-      <button id="resetBgBtn" class="chip">Reset background</button>
-    </div>
+  <section id="m-dashboard" class="mode scroll" role="tabpanel" aria-labelledby="t-dashboard">
+    <div class="cards"></div>
+    <div class="bar"><div class="seg" data-seg="dash" role="group" aria-label="Time window"><button data-v="60">1 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button></div></div>
+    <div class="charts"></div>
+    <article class="glass history"><h3>Detection history</h3><ul class="events"></ul></article>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Breathing waveform</h2><span id="breathMeta" class="sub"></span></div>
-    <canvas id="wave"></canvas>
-    <div class="row"><span class="sub">Quality</span><div class="meter grow"><div id="qBar"></div></div><span id="qVal" class="sub"></span></div>
+  <section id="m-hologram" class="mode" role="tabpanel" aria-labelledby="t-hologram">
+    <canvas role="img" aria-label="3D view. A glowing figure stands at the measured distance from the phone."></canvas>
+    <div class="labels" aria-hidden="true"><div class="holo-tag"><b></b><small></small></div></div>
+    <p class="nogl">This browser can't draw 3D graphics (WebGL 2 is off or missing). The other three modes show the same measurement.</p>
+    <button class="recenter small">Reset view</button>
+    <div class="glass hud">
+      <div class="lead"><div><h2 class="st-title"></h2><p class="st-sub"></p></div></div>
+      <div class="stats"><div class="stat" data-k="signal"><span>Signal</span><b>—</b><small></small></div><div class="stat" data-k="conf"><span>Confidence</span><b>—</b><small></small></div></div>
+      <p class="fine">Only the distance is measured. The rest is drawn.</p>
+    </div>
   </section>
-
-  <details class="card" id="diagCard">
-    <summary>Diagnostics</summary>
-    <dl id="diag"></dl>
-  </details>
-
-  <footer>
-    <a href="https://github.com/omri123456/omri123456/tree/claude/jolly-hamilton-u7xo7q/sonar-web#readme" target="_blank" rel="noopener">How it works and its limits</a>
-  </footer>
 </main>
 
+<footer class="dock">
+  <p class="when-idle fine">Pets may hear 18–20 kHz. Use it at home, with people who know. Nothing leaves this phone.</p>
+  <div class="act">
+    <button id="startBtn" class="start">Start sensing</button>
+    <button id="demoBtn" class="when-idle ghost">Demo</button>
+    <label class="when-on vol"><span>Volume <b id="volVal"></b></span><input id="vol" type="range" min="1" max="100"></label>
+  </div>
+  <nav id="tabs" class="glass tabs" role="tablist" aria-label="Display mode"><i class="pill"></i><button role="tab" id="t-radar" aria-controls="m-radar" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18.4 5.6"/></svg>Radar</button><button role="tab" id="t-signal" aria-controls="m-signal" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2.5-7 4 14 3.5-11 2 4h5"/></svg>Signal</button><button role="tab" id="t-dashboard" aria-controls="m-dashboard" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/></svg>Dashboard</button><button role="tab" id="t-hologram" aria-controls="m-hologram" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="m4 7.4 8 4.6 8-4.6M12 12v9.2"/></svg>3D Hologram</button></nav>
+</footer>
+<p id="sr" class="sr" aria-live="polite"></p>
+
+<dialog id="sheet" aria-labelledby="sheetT">
+  <div class="sheet">
+    <header><h2 id="sheetT">Settings</h2><button id="sheetX" class="small">Done</button></header>
+    <h3>Sound</h3>
+    <label class="row"><span>Frequency band</span><select id="band">
+      <option value="18000-20000" selected>18–20 kHz (default)</option>
+      <option value="16000-18000">16–18 kHz (faintly audible)</option>
+      <option value="19000-21000">19–21 kHz</option>
+      <option value="20000-22000">20–22 kHz (needs 48 kHz)</option>
+      <option value="custom">Custom</option></select></label>
+    <div id="custom" class="row" hidden><label>From <input id="f0" type="number" inputmode="numeric" value="17000" step="100"> Hz</label><label>to <input id="f1" type="number" inputmode="numeric" value="19000" step="100"> Hz</label></div>
+    <p class="fine">Start at a low volume and raise it only if the signal reads weak. Cats and dogs hear these frequencies clearly: stop if a pet seems bothered.</p>
+    <h3>Display</h3>
+    <div class="row"><span>Theme</span><div class="seg" id="theme" role="group" aria-label="Theme"><button data-v="dark">Dark</button><button data-v="light">Light</button><button data-v="auto">Auto</button></div></div>
+    <label class="row"><span>Battery saver visuals<small>Fewer frames per second. Sensing is unchanged.</small></span><input id="low" type="checkbox" class="switch"></label>
+    <h3>Tools</h3>
+    <div class="tools-grid"><button id="demoBtn2">Run demo</button><button id="bgBtn">Relearn empty room</button><button id="recBtn">Record 10 s of raw audio</button><button id="csvBtn">Export CSV</button></div>
+    <details id="diagBox"><summary>Diagnostics</summary><dl id="diag"></dl></details>
+    <h3>Privacy and limits</h3>
+    <p class="fine">For your own home, with people who know it is running. Sound is processed on this phone and nothing is uploaded. Sensing stops when you leave the page. This is not a medical or safety device.</p>
+    <p class="fine"><a href="https://github.com/omri123456/omri123456/tree/claude/jolly-hamilton-u7xo7q/sonar-web#readme" target="_blank" rel="noopener">How it works and its limits</a></p>
+  </div>
+</dialog>
 <script src="dsp.js"></script>
+<script src="model.js"></script>
+<script src="body.js"></script>
+<script src="anim.js"></script>
+<script src="format.js"></script>
+<script src="charts.js"></script>
+<script src="engine.js"></script>
+<script src="view-radar.js"></script>
+<script src="view-signal.js"></script>
+<script src="view-dashboard.js"></script>
+<script src="view-hologram.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

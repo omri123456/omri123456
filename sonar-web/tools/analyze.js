@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Offline analysis of a recording made with "Record 10 s for analysis".
+// Offline analysis of a recording made with "Record 10 s of raw audio".
 //   node tools/analyze.js recording.wav [recording.json] [--png out.png]
 // Prints direct-path stats, per-second target and breathing, and the
 // strongest static echoes; optionally writes a range–time motion image (PGM→PNG

@@ -20,20 +20,29 @@ A single-page web app that turns an iPhone (built for the iPhone 14 Plus) into a
 | Displayed range | 0.3–5 m (unambiguous up to 7.3 m; farther echoes wrap around) |
 | Frame rate | 23.4 profiles/s |
 
-## Radar view
+## Display modes
 
-The radar is a fan with the phone at the bottom and rings at every metre. The detected person is drawn as a figure on an arc at the measured distance:
+Four modes show the same live measurement. The last one used is remembered, and switching never restarts the microphone or the DSP.
 
-- **Orange:** someone is moving. Their recent distances leave a fading trail.
-- **Turquoise:** someone is present and still (their range has stayed within 15 cm for 3 s). Once a breathing rate is available, it shows "Still, breathing N/min" and the arc pulses at that rate.
+- **Radar** (default). The phone is the centre and the radius is distance. The figure stands on a ring at the measured distance, always at 12 o'clock, because one speaker and one mic can't tell direction. The whole ring is lit: the person can be anywhere on it. The glow in the disc is measured motion at each distance. The rotating sweep is an animation, not a bearing. When the target disappears the figure fades and the screen reads "Signal lost".
+- **Signal.** Live waveform, raw and filtered chirp period, spectrum, spectrogram, echo profile with peaks and their time of flight, and a range map. Show or hide graphs, choose time windows, zoom (pinch, drag, buttons, double tap to reset), freeze, and tap the range map to pin breathing to one distance. The extra signal analysis runs only while this mode is open.
+- **Dashboard.** Current values as cards, charts over 1, 5 or 10 minutes, and the detection history.
+- **3D Hologram.** WebGL 2, no library. The figure moves only toward or away from the phone. Its pose, its side position and the room are drawn, not measured. The acoustic waves are slowed down enormously so they can be seen.
 
-The confidence bar comes from the motion detector's strength over the noise, or from the breathing quality. This is **range only**: a person can be anywhere along the arc, because one speaker and one mic can't tell direction. There is no pose or skeleton, and nothing behind walls. A completely still person whose breathing can't be detected shows as "No one detected".
+What the derived values mean:
+
+- **Confidence** is a score, not a probability. It combines echo strength over the noise, signal quality and how steadily the target is detected (or breathing quality).
+- **Detected targets** counts movers at least 0.5 m apart in range. Two people at the same distance count as one, and a wall reflection can look like a second person.
+- **Latency** runs from the end of a sound block to its result, and does not include the phone's own input buffering.
+- A completely still person whose breathing can't be detected shows as "No one detected".
+
+Visuals are capped at 30 frames per second (15 with **Battery saver visuals**), only the visible mode draws, and nothing is drawn while idle. Reduce Motion is respected. Themes: dark, light or automatic.
 
 ## Using it
 
-Open the HTTPS URL in Safari, keep the volume low, turn off Silent mode, and tap **Start sensing**. Lay the phone flat with its bottom edge (speaker and mic) facing the room. Use **Demo (no mic)** to see the UI with synthetic data. **Export CSV** writes one row per frame through the share sheet: time, direct-path SNR, mic level, target distance and strength, breathing range, rate, quality and SNR.
+Open the HTTPS URL in Safari, keep the volume low, turn off Silent mode, and tap **Start sensing**. Lay the phone flat with its bottom edge (speaker and mic) facing the room. Use **Demo** to see the app with synthetic data. **Export CSV** (in Settings) writes one row per frame through the share sheet: time, direct-path SNR, mic level, target distance and strength, breathing range, rate, quality and SNR.
 
-The screen stays awake while sensing (Wake Lock). Sensing stops as soon as the page is hidden or the phone locks. A red "SENSING ACTIVE" bar stays visible the whole time it runs.
+The screen stays awake while sensing (Wake Lock). Sensing stops as soon as the page is hidden or the phone locks. A "Sensing active" indicator stays visible in every mode the whole time it runs.
 
 ⚠️ **Pets (dogs, cats, rodents) can hear 16–22 kHz.** Don't run it around animals.
 
@@ -48,7 +57,7 @@ The screen stays awake while sensing (Wake Lock). Sensing stops as soon as the p
 
 ## Recording for offline analysis
 
-While sensing, tap **Record 10 s for analysis**. The app saves the raw mic signal as a 32-bit float WAV, plus a JSON file with the settings (sample rate, band, volume, the mic settings Safari applied, latency, and so on), and opens the share sheet. To analyse it on a computer:
+While sensing, open Settings and tap **Record 10 s of raw audio**. The app saves the raw mic signal as a 32-bit float WAV, plus a JSON file with the settings (sample rate, band, volume, the mic settings Safari applied, latency, and so on), and opens the share sheet. To analyse it on a computer:
 
 ```
 node tools/analyze.js home-sonar-….wav --png motion.png
@@ -62,13 +71,22 @@ If the direct speaker→mic path is below 15 dB SNR (speaker covered, volume too
 
 ## Reading the signal meter
 
-The direct-path SNR must be much higher than it sounds, because a person's echo is tens of dB weaker than the direct path. In simulation, about 75 dB tracks a person reliably to 3 m, 62 dB most of the time, and 56 dB only about half the time. The meter is green from 55 dB. These numbers come from the simulator, not from a real phone.
+The direct-path SNR must be much higher than it sounds, because a person's echo is tens of dB weaker than the direct path. In simulation, about 75 dB tracks a person reliably to 3 m, 62 dB most of the time, and 56 dB only about half the time. The app calls the signal good from 55 dB. These numbers come from the simulator, not from a real phone.
 
 ## Development
 
 ```
-npm test            # DSP unit tests (Node 18+, no dependencies)
+npm test            # DSP, signal lab and data model tests (Node 18+, no dependencies)
 npm run serve       # http://localhost:8000 (localhost counts as a secure context)
 ```
 
-Files: `dsp.js` (pure DSP, shared by the Worker and the tests), `worker.js` (DSP thread and demo scene), `app.js` (audio I/O and UI), `index.html`, `style.css`, `tests/dsp.test.js`.
+Data flows one way, and each layer only knows the one before it:
+
+| Layer | Files |
+|---|---|
+| Acoustic engine: speaker, mic, recording, CSV, wake lock | `engine.js` |
+| Signal processing and detection, in a Worker | `worker.js`, `dsp.js`, `lab.js` (Signal mode only) |
+| Data model: status, confidence, history | `model.js` |
+| Animation clock, easing, theme colours | `anim.js` |
+| Views | `view-radar.js`, `view-signal.js`, `view-dashboard.js`, `view-hologram.js`, with `charts.js`, `body.js`, `format.js` |
+| Shell: mode switcher, dock, settings | `app.js`, `index.html`, `style.css` |
