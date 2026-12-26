@@ -202,3 +202,20 @@ test('no sonar signal (chirp not arriving) never produces targets or breathing',
   assert.equal(targets, 0);
   assert.equal(rates, 0);
 });
+
+test('target follows a person who stood near the phone and then walks away (no ghost)', () => {
+  // Regression: the 4 s background had absorbed the standing person, so leaving
+  // left a strong ghost at 0.6 m that outshone the walker (echo ~ 1/r^2).
+  const T0 = 10;
+  const truth = (t) => (t < T0 ? 0.6 : Math.min(3, 0.6 + 0.5 * (t - T0))) + 0.003 * Math.sin(2 * Math.PI * 0.25 * t);
+  for (const noise of [0.002, 0.01]) {
+    const scene = new D.SimScene({ noise, seed: 4, reflectors: [
+      { range: 3.6, gain: 0.03 }, { range: 1.4, gain: 0.02 },
+      { range: truth, gain: (t) => 0.02 / truth(t) ** 2 },
+    ] });
+    const { frames } = run(scene, new D.SonarProcessor({}), 15);
+    const walk = frames.filter((f) => f.t > T0 + 0.5 && f.t < T0 + 4.8);
+    const ok = walk.filter((f) => f.target && Math.abs(f.target.range - truth(f.t)) < 0.25).length;
+    assert.ok(ok / walk.length > 0.85, `noise ${noise}: followed ${ok}/${walk.length}`);
+  }
+});
