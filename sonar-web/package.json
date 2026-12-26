@@ -2,5 +2,5 @@
   "name": "home-sonar",
   "private": true,
   "description": "Acoustic FMCW-style sonar for presence, motion and breathing on an iPhone, in the browser",
-  "scripts": { "test": "node --test tests/dsp.test.js tests/model.test.js", "serve": "python3 -m http.server 8000" }
+  "scripts": { "test": "node --test tests/dsp.test.js tests/model.test.js tests/product.test.js", "serve": "python3 -m http.server 8000" }
 }

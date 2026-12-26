@@ -112,7 +112,8 @@
         w.onerror = (e) => this.on.error('DSP worker error: ' + e.message);
       }
       this.rows = []; this.audioChunks = 0; this.lastStats = null; this.lastBreath = null; this.lastFrame = null;
-      this.worker.postMessage({ type: 'lab', on: this.labOn });
+      this.worker.postMessage({ type: 'lab', on: this.labOn }); this.worker.postMessage({ type: 'floor', floor: this.floor || null });
+      if (type === 'demo') { this.worker.postMessage({ type: 'gain', gain: this.settings.volume }); this.worker.postMessage({ type: 'scene', name: this.scene || 'tour' }); }
       this.worker.postMessage({ type, opts: { fs: o.fs, N, f0: o.f0, f1: o.f1, chirpDur: CHIRP_S, lockRange: this.lockRange } });
     }
 
@@ -179,6 +180,7 @@
     // ---- live controls: none of these restart the microphone
     setVolume(v) {
       this.settings.volume = v;
+      if (this.run === 'demo' && this.worker) this.worker.postMessage({ type: 'gain', gain: v });
       if (this.gain && this.ctx) this.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
     }
     setBand(f0, f1) {
@@ -191,6 +193,9 @@
       this.startTx(b.f0, b.f1);
     }
     setLock(r) { this.lockRange = r; if (this.worker) this.worker.postMessage({ type: 'lock', range: r }); }
+    // Learned empty-room motion, or null. Only the tracker's thresholds use it.
+    setFloor(fl) { this.floor = fl; if (this.worker) this.worker.postMessage({ type: 'floor', floor: fl }); }
+    setScene(name) { this.scene = name; if (this.run === 'demo') this.worker.postMessage({ type: 'scene', name }); }
     resetBackground() { if (this.worker) this.worker.postMessage({ type: 'resetBackground' }); }
     setLab(on) { this.labOn = on; if (this.worker) this.worker.postMessage({ type: 'lab', on }); }
 
@@ -210,7 +215,7 @@
       const b = f.breath || (this.rows.length ? this.lastBreath : null);
       this.rows.push([
         f.t.toFixed(3), new Date().toISOString(), f.snrDb.toFixed(1), stats.micRmsDb.toFixed(1),
-        f.target ? f.target.range.toFixed(3) : '', f.target ? f.target.strength.toFixed(1) : '',
+        f.target ? f.target.range.toFixed(3) : '', f.target ? f.target.strength.toFixed(1) : '', f.target && f.target.motion ? f.target.motion : '',
         b ? b.range.toFixed(3) : '', b && b.rate != null ? b.rate.toFixed(2) : '',
         b ? b.quality.toFixed(3) : '', b ? b.snrDb.toFixed(1) : '',
       ].join(','));
@@ -218,7 +223,7 @@
     }
     exportCsv() {
       if (!this.rows.length) return;
-      const i = this.info, head = 't_s,wall_time_iso,direct_snr_db,mic_rms_dbfs,target_m,target_strength,breath_range_m,breath_bpm,breath_quality,breath_snr_db';
+      const i = this.info, head = 't_s,wall_time_iso,direct_snr_db,mic_rms_dbfs,target_m,target_strength,motion_class,breath_range_m,breath_bpm,breath_quality,breath_snr_db';
       const meta = i ? `# home-sonar fs=${i.fs} band=${i.f0}-${i.f1}Hz N=${i.N} source=${this.inputPath}\n` : '';
       const name = `home-sonar-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
       return this.share([new File([meta + head + '\n' + this.rows.join('\n') + '\n'], name, { type: 'text/csv' })]);

@@ -1,0 +1,571 @@
+{
+ "set": "test",
+ "seeds": [
+  21,
+  22,
+  23,
+  24,
+  25,
+  26
+ ],
+ "res": {
+  "walk": {
+   "original": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.02836792900535756,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.028938328404512104,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 1,
+    "ghost": 0.0065040650406504065,
+    "count": 0.9934959349593496,
+    "err": 0.0319755589093052,
+    "ids": 1.3333333333333333
+   },
+   "path": {
+    "cover": 1,
+    "ghost": 0.06382113821138212,
+    "count": 0.9361788617886179,
+    "err": 0.044611959903508636,
+    "ids": 2.5
+   },
+   "cluster+room": {
+    "cover": 1,
+    "ghost": 0.0065040650406504065,
+    "count": 0.9934959349593496,
+    "err": 0.0319755589093052,
+    "ids": 1.3333333333333333
+   },
+   "path+room": {
+    "cover": 1,
+    "ghost": 0.06382113821138212,
+    "count": 0.9361788617886179,
+    "err": 0.044611959903508636,
+    "ids": 2.5
+   }
+  },
+  "walkMedium": {
+   "original": {
+    "cover": 0.9995934959349594,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.028386913020854516,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 0.9971544715447154,
+    "ghost": 0.0016260162601626016,
+    "count": 1,
+    "err": 0.02902126004716458,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 0.9975609756097561,
+    "ghost": 0.0012195121951219512,
+    "count": 1,
+    "err": 0.033092316272531154,
+    "ids": 1
+   },
+   "path": {
+    "cover": 0.9955284552845528,
+    "ghost": 0.04024390243902439,
+    "count": 0.959349593495935,
+    "err": 0.04530705511680588,
+    "ids": 2.1666666666666665
+   },
+   "cluster+room": {
+    "cover": 0.9975609756097561,
+    "ghost": 0.0012195121951219512,
+    "count": 1,
+    "err": 0.033092316272531154,
+    "ids": 1
+   },
+   "path+room": {
+    "cover": 0.9955284552845528,
+    "ghost": 0.04024390243902439,
+    "count": 0.959349593495935,
+    "err": 0.04530705511680588,
+    "ids": 2.1666666666666665
+   }
+  },
+  "walkWeak": {
+   "original": {
+    "cover": 0.9995934959349594,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.02847069388155939,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 0.9971544715447154,
+    "ghost": 0.0016260162601626016,
+    "count": 1,
+    "err": 0.029058522909424272,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 0.9979674796747968,
+    "ghost": 0.0016260162601626016,
+    "count": 1,
+    "err": 0.03358866223325315,
+    "ids": 1
+   },
+   "path": {
+    "cover": 0.9963414634146343,
+    "ghost": 0.018292682926829267,
+    "count": 0.9821138211382113,
+    "err": 0.04450794727254106,
+    "ids": 1.3333333333333333
+   },
+   "cluster+room": {
+    "cover": 0.9979674796747968,
+    "ghost": 0.0016260162601626016,
+    "count": 1,
+    "err": 0.03358866223325315,
+    "ids": 1
+   },
+   "path+room": {
+    "cover": 0.9963414634146343,
+    "ghost": 0.018292682926829267,
+    "count": 0.9821138211382113,
+    "err": 0.04450794727254106,
+    "ids": 1.3333333333333333
+   }
+  },
+  "fastWalk": {
+   "original": {
+    "cover": 0.8307493540051678,
+    "ghost": 0.11757105943152457,
+    "count": 1,
+    "err": 0.05444636537101984,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 0.7816537467700259,
+    "ghost": 0.16020671834625325,
+    "count": 1,
+    "err": 0.06654914774058569,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 0.7635658914728682,
+    "ghost": 0.22480620155038758,
+    "count": 0.9250645994832042,
+    "err": 0.06512971517011386,
+    "ids": 2.8333333333333335
+   },
+   "path": {
+    "cover": 0.6421188630490956,
+    "ghost": 0.7002583979328166,
+    "count": 0.3423772609819122,
+    "err": 0.13573763493546745,
+    "ids": 7.333333333333333
+   },
+   "cluster+room": {
+    "cover": 0.7635658914728682,
+    "ghost": 0.22480620155038758,
+    "count": 0.9250645994832042,
+    "err": 0.06512971517011386,
+    "ids": 2.8333333333333335
+   },
+   "path+room": {
+    "cover": 0.6421188630490956,
+    "ghost": 0.7002583979328166,
+    "count": 0.3423772609819122,
+    "err": 0.13573763493546745,
+    "ids": 7.333333333333333
+   }
+  },
+  "leaveSpot": {
+   "original": {
+    "cover": 0.999302649930265,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.026558795146972087,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 0.997907949790795,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.02731277320126398,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 0.99442119944212,
+    "ghost": 0.006276150627615063,
+    "count": 0.993723849372385,
+    "err": 0.03132265600753026,
+    "ids": 1.3333333333333333
+   },
+   "path": {
+    "cover": 0.993723849372385,
+    "ghost": 0.07112970711297072,
+    "count": 0.9267782426778242,
+    "err": 0.0404619406881204,
+    "ids": 2
+   },
+   "cluster+room": {
+    "cover": 0.99442119944212,
+    "ghost": 0.006276150627615063,
+    "count": 0.993723849372385,
+    "err": 0.03132265600753026,
+    "ids": 1.3333333333333333
+   },
+   "path+room": {
+    "cover": 0.993723849372385,
+    "ghost": 0.07112970711297072,
+    "count": 0.9267782426778242,
+    "err": 0.0404619406881204,
+    "ids": 2
+   }
+  },
+  "twoApart": {
+   "original": {
+    "cover": 0.7670731707317073,
+    "ghost": 0,
+    "count": 0,
+    "err": 0.023933254803146658,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 0.7735772357723577,
+    "ghost": 0,
+    "count": 0,
+    "err": 0.02469928481670149,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.01756210057107882,
+    "ids": 2
+   },
+   "path": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.018237507528130432,
+    "ids": 2
+   },
+   "cluster+room": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.01756210057107882,
+    "ids": 2
+   },
+   "path+room": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.018237507528130432,
+    "ids": 2
+   }
+  },
+  "empty": {
+   "original": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "classic": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   }
+  },
+  "emptyWeak": {
+   "original": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "classic": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   }
+  },
+  "emptyBangs": {
+   "original": {
+    "cover": null,
+    "ghost": 0.675609756097561,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "classic": {
+    "cover": null,
+    "ghost": 0.3955284552845528,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   }
+  },
+  "walkBangs": {
+   "original": {
+    "cover": 0.9967479674796748,
+    "ghost": 0.0032520325203252032,
+    "count": 1,
+    "err": 0.028805026175847126,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 1,
+    "ghost": 0,
+    "count": 1,
+    "err": 0.029300327459224357,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 0.9991869918699187,
+    "ghost": 0.004878048780487805,
+    "count": 0.9951219512195122,
+    "err": 0.0329886517792544,
+    "ids": 1.5
+   },
+   "path": {
+    "cover": 0.989430894308943,
+    "ghost": 0.08333333333333333,
+    "count": 0.917479674796748,
+    "err": 0.045942180812007995,
+    "ids": 3
+   },
+   "cluster+room": {
+    "cover": 0.9991869918699187,
+    "ghost": 0.004878048780487805,
+    "count": 0.9951219512195122,
+    "err": 0.0329886517792544,
+    "ids": 1.5
+   },
+   "path+room": {
+    "cover": 0.989430894308943,
+    "ghost": 0.08333333333333333,
+    "count": 0.917479674796748,
+    "err": 0.045942180812007995,
+    "ids": 3
+   }
+  },
+  "fanEmpty": {
+   "original": {
+    "cover": null,
+    "ghost": 1,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "classic": {
+    "cover": null,
+    "ghost": 1,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": null,
+    "ghost": 1,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path": {
+    "cover": null,
+    "ghost": 1,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "cluster+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   },
+   "path+room": {
+    "cover": null,
+    "ghost": 0,
+    "count": null,
+    "err": null,
+    "ids": 0
+   }
+  },
+  "fanWalk": {
+   "original": {
+    "cover": 0.3715447154471545,
+    "ghost": 0.4752032520325203,
+    "count": 1,
+    "err": 0.034143949426084674,
+    "ids": 0
+   },
+   "classic": {
+    "cover": 0.36544715447154474,
+    "ghost": 0.48292682926829267,
+    "count": 1,
+    "err": 0.03539577080075571,
+    "ids": 0
+   },
+   "cluster": {
+    "cover": 0.35243902439024394,
+    "ghost": 0.7967479674796748,
+    "count": 0.2995934959349594,
+    "err": 0.03913277417242431,
+    "ids": 3.3333333333333335
+   },
+   "path": {
+    "cover": 0.39959349593495935,
+    "ghost": 0.7951219512195121,
+    "count": 0.133739837398374,
+    "err": 0.047417676435494736,
+    "ids": 3.6666666666666665
+   },
+   "cluster+room": {
+    "cover": 0.9991869918699187,
+    "ghost": 0.0016260162601626016,
+    "count": 0.9983739837398374,
+    "err": 0.036335442029785815,
+    "ids": 1.3333333333333333
+   },
+   "path+room": {
+    "cover": 0.9951219512195122,
+    "ghost": 0.06463414634146342,
+    "count": 0.9361788617886179,
+    "err": 0.05315055980020753,
+    "ids": 3
+   }
+  }
+ },
+ "motion": {
+  "walking": {
+   "walking": 0.9469578783151326,
+   "inplace": 0.0530421216848674,
+   "still": 0,
+   "machine": 0,
+   "none": 0
+  },
+  "inplace": {
+   "walking": 0,
+   "inplace": 1,
+   "still": 0,
+   "machine": 0,
+   "none": 0
+  },
+  "still": {
+   "walking": 0,
+   "inplace": 0,
+   "still": 1,
+   "machine": 0,
+   "none": 0
+  },
+  "machine": {
+   "walking": 0,
+   "inplace": 0,
+   "still": 0,
+   "machine": 1,
+   "none": 0
+  }
+ }
+}

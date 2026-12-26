@@ -51,7 +51,7 @@
         run, status: run === 'idle' ? 'idle' : run === 'starting' ? 'starting' : 'acquiring',
         t: 0, frames: 0, startedAt: now || 0, info: this.s && run !== 'idle' ? this.s.info : null,
         signal: { snrDb: null, ok: false, grade: 'none', level: 0 },
-        target: null, last: null, breath: null, activity: null, movers: null,
+        target: null, others: [], last: null, breath: null, activity: null, movers: null,
         latencyMs: null, stats: null, lockedAt: null, lostAt: null,
       };
       this.hist = { t: [], range: [], snr: [], activity: [], breath: [], conf: [] };
@@ -124,10 +124,11 @@
 
       // movers, steadied over about a second
       if (s.signal.ok && f.target && s.target.state === 'moving') {
-        this.counts.push(countMovers(p, s.info.binRange, s.info.minRange, this.median));
+        this.counts.push(f.tracks ? f.tracks.filter((k) => k.age > 1 && k.motion !== 'machine').length : countMovers(p, s.info.binRange, s.info.minRange, this.median));
         if (this.counts.length > 24) this.counts.shift();
         s.movers = Math.max(1, Math.round(this.median(this.counts)));
-      } else { this.counts = []; s.movers = s.target ? 1 : null; }
+        s.others = f.tracks ? f.tracks.filter((k) => k.age > 1) : [];
+      } else { this.counts = []; s.others = []; s.movers = s.target ? 1 : null; }
 
       if (this.open && s.target) {
         const e = this.open; e.end = f.t;
@@ -144,7 +145,8 @@
       const T = f.target, b = s.breath;
       const recent = this.trail.filter((p) => f.t - p.t <= 3), rs = recent.map((p) => p.r);
       const span = rs.length ? Math.max(...rs) - Math.min(...rs) : 0;
-      const settled = recent.length > 2 * s.info.frameRate && span < 0.15;
+      // Classes from tracker.js when present; otherwise the plain 15 cm rule.
+      const settled = T && T.motion ? T.motion === 'still' : recent.length > 2 * s.info.frameRate && span < 0.15;
       const breathing = !!b && (!T || (settled && Math.abs(T.range - b.range) < 0.4));
       const state = breathing ? 'breathing' : settled ? 'still' : 'moving';
       // speed along the line to the phone, from the last 0.8 s of tracked range
@@ -153,7 +155,7 @@
       if (T && old && f.t - old.t > 0.4) speed = (T.range - old.r) / (f.t - old.t);
       return {
         range: T && !breathing ? T.range : b ? b.range : T.range,
-        state, held: !!(T && T.held),
+        state, held: !!(T && T.held), motion: breathing ? 'still' : T && T.motion ? T.motion : state === 'moving' ? 'inplace' : 'still',
         speed: state === 'moving' ? speed : 0,
         heading: state !== 'moving' || Math.abs(speed) < 0.12 ? null : speed < 0 ? 'closer' : 'away',
         strength: T ? T.strength : null,

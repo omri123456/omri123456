@@ -200,7 +200,7 @@
         fs: 48000, N: 2048, f0: 18000, f1: 20000, chirpDur: 0.010,
         maxRange: 5, minRange: 0.3, binSize: 0.02, bgTime: 4,
         breathWindow: 30, breathMinWindow: 12, breathLo: 0.1, breathHi: 0.5,
-        breathQuality: 0.2, breathMinSnrDb: 12, motionThresh: 3.5, trackThresh: 2.8, minSignalDb: 15, lockRange: null,
+        breathQuality: 0.2, breathMinSnrDb: 12, motionThresh: 3.5, trackThresh: 2.8, minSignalDb: 15, lockRange: null, noiseGate: 2.5,
       }, opts || {});
       this.o = o;
       const fs = o.fs, N = o.N;
@@ -268,7 +268,7 @@
       this.prevR = new Float64Array(this.nBins); this.prevI = new Float64Array(this.nBins);
       this.activity = new Float64Array(this.nBins);
       this.target = null; this.targetHold = 0; this.motionPow = new Float64Array(this.nBins);
-      this.breath = null; this.breathBin = null; this.breathNoise = null; this.histCount = 0; this.histPos = 0;
+      this.breath = null; this.snrAvg = null; this.noisy = 0; this.breathBin = null; this.breathNoise = null; this.histCount = 0; this.histPos = 0;
     }
 
     setLockRange(r) { this.o.lockRange = r; this.breathBin = null; this.breathNoise = null; }
@@ -317,6 +317,13 @@
       this.signalOk = this.signalOk == null ? snrDb >= this.o.minSignalDb
         : this.signalOk ? snrDb >= this.o.minSignalDb - 3 : snrDb >= this.o.minSignalDb;
 
+      // A click or bang adds noise at every lag, so the SNR dips for that block.
+      // Learning from it would leave false echoes in the background for seconds.
+      // A lasting rise in noise is accepted after 6 blocks.
+      const dip = this.snrAvg == null ? 0 : this.snrAvg - snrDb;
+      this.noisy = this.o.noiseGate && !relocked && dip > this.o.noiseGate && (this.noisy || 0) < 6 ? (this.noisy || 0) + 1 : 0;
+      if (!this.noisy) this.snrAvg = this.snrAvg == null || relocked ? snrDb : this.snrAvg + 0.1 * (snrDb - this.snrAvg);
+
       // --- range profile: baseband, binned, normalised by direct path ---
       const nb = this.nBins, D = this.D;
       const pR = new Float64Array(nb), pI = new Float64Array(nb);
@@ -344,8 +351,9 @@
       for (let b = 0; b < nb; b++) {
         const dR = pR[b] - this.bgR[b], dI = pI[b] - this.bgI[b], d2 = dR * dR + dI * dI;
         const cR = pR[b] - this.prevR[b], cI = pI[b] - this.prevI[b];
-        if (this.frames > 0) this.activity[b] += 0.3 * (cR * cR + cI * cI - this.activity[b]);
         motion[b] = this.frames === 0 ? 0 : Math.sqrt(d2);
+        if (this.noisy) continue; // measured, but not learned from
+        if (this.frames > 0) this.activity[b] += 0.3 * (cR * cR + cI * cI - this.activity[b]);
         const ghost = this.frames > 5 && this.activity[b] < 0.15 * d2;
         const a = this.frames === 0 ? 1 : ghost ? 0.25 : this.bgAlpha;
         this.bgR[b] += a * dR;
@@ -359,7 +367,7 @@
       const w = new Float64Array(nb - this.minBin);
       let best = -1, bestV = 0;
       for (let b = 0; b < nb; b++) {
-        ms[b] = 0.6 * ms[b] + 0.4 * motion[b] * motion[b];
+        if (!this.noisy) ms[b] = 0.6 * ms[b] + 0.4 * motion[b] * motion[b];
         if (b < this.minBin) continue;
         const v = Math.sqrt(ms[b]);
         w[b - this.minBin] = v;
@@ -425,8 +433,8 @@
       return {
         index: this.frames - 1,
         t: (this.frames - 1) / this.frameRate,
-        snrDb, signalOk: this.signalOk, lag0: l0, relocked,
-        mag, motion,
+        snrDb, directDb: 10 * Math.log10(mag2[l0] + 1e-30), noisy: this.noisy > 0, signalOk: this.signalOk, lag0: l0, relocked,
+        mag, motion, change: Float32Array.from(this.activity, Math.sqrt), // frame-to-frame change, for tracker.js
         target: this.target ? { range: this.target.range, strength: this.target.strength,
           held: this.targetHold < Math.round(1.5 * this.frameRate) } : null,
         breath: breathUpdated ? this.breath : null,
@@ -625,7 +633,7 @@
       const o = this.o, N = o.N, t = (this.period * N) / o.fs;
       this.period++;
       const Yr = new Float64Array(N), Yi = new Float64Array(N);
-      const paths = [{ d: o.directDelay, g: o.directGain }];
+      const paths = [{ d: o.directDelay, g: o.directGain * (o.directGainFn ? o.directGainFn() : 1) }];
       for (const r of o.reflectors) {
         const rng = typeof r.range === 'function' ? r.range(t) : r.range;
         const g = typeof r.gain === 'function' ? r.gain(t) : r.gain;
