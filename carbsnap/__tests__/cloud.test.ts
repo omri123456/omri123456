@@ -15,7 +15,7 @@ describe('meals on the server', () => {
     expect(rowToMeal(asRow(meal()), undefined, undefined)).toEqual({ ...meal(), photoUri: undefined, insulinLoggedBy: null });
   });
   it('never carry insulin or an approval, whichever phone sends them', () => {
-    const row = JSON.stringify(mealToRow('p', meal({ mealInsulin: 4, correctionInsulin: 1, insulinGivenAt: 'z', dose: { units: 4, carbs: 60, calculated: 4, approvedAt: 'z' }, photoUri: 'data:image/png;base64,AA' })));
+    const row = JSON.stringify(mealToRow('p', meal({ mealInsulin: 4, correctionInsulin: 1, insulinGivenAt: 'z', changes: [{ what: 'insulin', value: 9, at: 'z', changedAt: 'z', byAdult: true }], dose: { units: 4, carbs: 60, calculated: 4, approvedAt: 'z' }, photoUri: 'data:image/png;base64,AA' })));
     expect(row).not.toMatch(/nsulin|dose|base64/);
     expect(row).toMatch(/"hasPhoto":true/);
   });
@@ -38,6 +38,11 @@ describe('merging', () => {
   it('takes the server version, with its approvals', () => {
     const r = mergeMeals([meal({ title: 'old' }), meal({ id: 'gone' })], snap, []);
     expect(r.map((m) => [m.id, m.title, m.dose?.units])).toEqual([['n', 'פסטה', 5], ['m', 'server', undefined]]);
+  });
+  it('brings back what was replaced, oldest first', () => {
+    const row = (value: number, t: string) => ({ meal_id: 'm', what: 'before' as const, value, happened_at: '2026-12-22T10:00:00Z', changed_at: `2026-12-22T1${t}:00:00Z`, by_adult: false });
+    const m = mergeMeals([], { ...snap, changes: [row(80, '2'), row(60, '1')] }, []).find((x) => x.id === 'm');
+    expect(m?.changes?.map((x) => x.value)).toEqual([60, 80]);
   });
   it('keeps a change still waiting to be sent, including a delete', () => {
     expect(mergeMeals([meal({ title: 'mine' })], snap, [{ key: 'meal:m' }]).find((m) => m.id === 'm')?.title).toBe('mine');

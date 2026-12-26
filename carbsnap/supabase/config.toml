@@ -1,0 +1,11 @@
+# Only for a local copy (npx supabase start), used by the tests. The hosted project is set up in its dashboard.
+project_id = "carbsnap"
+
+[auth]
+enabled = true
+enable_signup = true
+# A child's phone joins with a code and has no email.
+enable_anonymous_sign_ins = true
+
+[auth.email]
+enable_signup = true

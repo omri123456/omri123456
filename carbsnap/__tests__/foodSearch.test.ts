@@ -19,6 +19,13 @@ describe('tzameret data', () => {
   });
 });
 
+describe('what is on a plate comes before what is in the cupboard', () => {
+  it.each([
+    ['חומוס', /^סלט חומוס/], ['שניצל', /^שניצל חזה עוף מטוגן/], ['פלאפל', /^כדורי פלאפל/], ['קוסקוס', /ביתי|מבושל ללא/], ['פתיתים', /^פתיתים מבושלים/], ['עדשים', /מבושלים|מונבטים|מרק/],
+    ['טחינה', /^סלט טחינה/], ['מילקי', /מילקי/], ['פיתה', /^פיתה/], ['חומוס יבש', /^חומוס יבש/], ['קמח חומוס', /^קמח חומוס/], ['פתיתים יבשים', /יבשים/], ['טחינה גולמית', /^טחינה גולמית/], ['שניצל תירס', /^שניצל תירס/],
+  ])('%s', (q, first) => expect(searchFoods(foods, q as string)[0].nameHe).toMatch(first as RegExp));
+});
+
 describe('searchFoods', () => {
   it('normalizes geresh and punctuation', () => {
     expect(normalize("ג'חנון, “ביתי”")).toBe('גחנון ביתי');

@@ -16,6 +16,8 @@ The seven documents in this folder.
 
 ## Phase 0.5 – Repair and measure *(added)*
 
+Done: F1–F5, F10, F15, F18, CI, the test preset. Open: the 50 weighed plates, the new name, and the two-phone browser test, which runs by hand today because keeping it in the repository needs a new dependency (Playwright).
+
 | | |
 |---|---|
 | Technical | F1 server crash (S) · security headers F18 (S) · CI with all tests (M) · secret scan and audit (S) · move the test preset to dev dependencies F22 (S) · new product name everywhere (M, after the decision) |

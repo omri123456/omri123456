@@ -4,7 +4,7 @@ import type { MealLoop } from '../../domain/mealLoop';
 import type { GlucoseUnit, Meal } from '../../domain/types';
 import { formatGlucose } from '../../domain/units';
 import { Icon, type IconName } from '../../ui/Icon';
-import { Burst, justNow, Pop } from '../../ui/motion';
+import { Pop } from '../../ui/motion';
 import { Text } from '../../ui/Text';
 import { lift, useColors } from '../../ui/theme';
 import { timeLabel } from '../meal/mealView';
@@ -12,12 +12,13 @@ import { timeLabel } from '../meal/mealView';
 type Mark = 'done' | 'low' | 'now' | 'later' | 'skipped';
 interface Step { mark: Mark; icon: IconName; label: string; value: string }
 
-/** Eaten, injected, glucose after. A filled circle is done, a ring is the step the meal is at, a dashed one comes later. */
-export function LoopSteps({ meal, loop, unit, cheer }: { meal: Meal; loop: MealLoop; unit: GlucoseUnit; cheer?: boolean }) {
+/**
+ * Eaten, injected, glucose after. A filled circle is done, a ring is the step the meal is at, a dashed one comes later.
+ * Nothing is celebrated here: insulin and glucose are never a prize.
+ */
+export function LoopSteps({ meal, loop, unit }: { meal: Meal; loop: MealLoop; unit: GlucoseUnit }) {
   const c = useColors();
   const { insulin, after } = loop;
-  // The person finished writing this meal down. What the glucose turned out to be plays no part, except that a low is no time for it.
-  const finished = loop.closed && (after.state === 'known' ? !isLow(after.mgdl) && justNow(meal.bgAfterAt) : insulin.state === 'given' && justNow(meal.insulinGivenAt));
   const steps: Step[] = [{ mark: 'done', icon: 'plate', label: 'נאכל', value: timeLabel(meal.eatenAt) }];
   steps.push(
     insulin.state === 'given' ? { mark: 'done', icon: 'syringe', label: insulin.units ? 'הוזרק' : 'בלי אינסולין', value: insulin.units ? `${insulin.units} יח׳, ${timeLabel(insulin.at)}` : timeLabel(insulin.at) }
@@ -33,7 +34,6 @@ export function LoopSteps({ meal, loop, unit, cheer }: { meal: Meal; loop: MealL
   }
   return (
     <View accessible accessibilityLabel={steps.map((s) => `${s.label}: ${s.value}`).join('. ')} style={{ flexDirection: 'row' }}>
-      <Burst on={cheer ?? finished} />
       {steps.map((s, i) => {
         const done = s.mark === 'done';
         return (

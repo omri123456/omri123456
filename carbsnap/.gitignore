@@ -40,3 +40,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local Supabase
+supabase/.temp/
+supabase/.branches/

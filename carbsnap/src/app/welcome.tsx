@@ -156,7 +156,7 @@ function LoopStory({ wide, titleStyle }: { wide: boolean; titleStyle: object }) 
         <Image source={DEMO_PHOTOS.schnitzel} accessibilityLabel="שניצל עוף עם פסטה" resizeMode="cover" style={wide ? { width: '50%', height: 460 } : { width: '100%', height: 280 }} />
         <View style={{ flex: wide ? 1 : undefined, justifyContent: 'center', padding: wide ? 48 : 24, paddingVertical: 36, gap: 32 }}>
           <Text variant="title" align="center">שניצל עוף עם פסטה, 13:10</Text>
-          <LoopSteps meal={LOOP_SAMPLE} loop={now.loop} unit="mg/dL" cheer={motion && at === 2} />
+          <LoopSteps meal={LOOP_SAMPLE} loop={now.loop} unit="mg/dL" />
           {motion ? <Button kind="plain" center label="לראות שוב" onPress={() => setRun((n) => n + 1)} /> : null}
         </View>
       </View>

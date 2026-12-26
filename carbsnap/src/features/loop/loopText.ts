@@ -1,6 +1,6 @@
 import { glucoseBand, isLow } from '../../domain/glucose';
 import type { MealLoop } from '../../domain/mealLoop';
-import type { GlucoseUnit, Meal } from '../../domain/types';
+import type { GlucoseUnit, Meal, MealChange } from '../../domain/types';
 import { formatGlucose } from '../../domain/units';
 import { BAND_LABEL_HE } from '../../ui/GlucoseValue';
 import { timeLabel } from '../meal/mealView';
@@ -32,4 +32,10 @@ export function loggedBy(meal: Meal, members: { user_id: string; role: string; l
   if (m.user_id === me) return 'נרשם מהטלפון הזה';
   if (m.role === 'child') return `נרשם מהטלפון של ${child}`;
   return `נרשם מהטלפון של ${m.label || 'מבוגר אחר'}`;
+}
+
+/** One replaced value, as a full sentence: what it was, when it was changed, and from which side. */
+export function changeLine(x: MealChange, unit: GlucoseUnit, child: string): string {
+  const was = x.what === 'insulin' ? `אינסולין ${x.value} יח׳` : `סוכר ${x.what === 'before' ? 'לפני' : 'אחרי'} ${formatGlucose(x.value, unit)}`;
+  return `${was}. שונה ב-${timeLabel(x.changedAt)}, ${x.byAdult ? 'על ידי מבוגר' : `מהצד של ${child}`}.`;
 }

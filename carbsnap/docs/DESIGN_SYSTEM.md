@@ -40,7 +40,7 @@ The ring gets a face: three arcs, two eyes. It needs no new illustration style a
 | Tried a new food, saved a favourite | Eating less, or fewer carbs |
 | Finished the clinic week's writing | Streaks that break on a hard day |
 
-Today's celebration after "I injected" (F10) becomes a plain confirmation.
+The celebration after "I injected" was removed (F10). It is now a plain confirmation.
 
 ## 5. Messages by state
 

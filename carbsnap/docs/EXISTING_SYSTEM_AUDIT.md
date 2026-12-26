@@ -49,6 +49,8 @@ About 7,900 lines of TypeScript in `src/`, of which 1,537 are pure domain logic.
 
 Severity: **P0** before anyone outside the team uses it, **P1** during phases 1–3, **P2** later. "Confirmed" means it was reproduced, not only read.
 
+**Fixed on 2026-12-26 (phase 0.5):** F1, F2, F3, F4, F5, F10, F15 (except the missing dish), F18, and the CI part of F21. The table describes what was found, before the fixes. How each fix works: `0002_history.sql`, `server/index.mjs`, `src/domain/history.ts`.
+
 | # | Sev | Finding | Evidence |
 |---|---|---|---|
 | F1 | P0 | One malformed request stops the AI server: `Origin: null`, or a request for `//` | Confirmed. `new URL()` throws outside the `try` in `server/index.mjs` |

@@ -1,4 +1,4 @@
-import type { ClinicVisit, Food, Meal, PatientSettings, SavedMeal } from '../domain/types';
+import type { ClinicVisit, Food, Meal, MealChange, PatientSettings, SavedMeal } from '../domain/types';
 
 export type LinkRole = 'guardian' | 'self' | 'child';
 export interface Member {
@@ -25,6 +25,7 @@ export interface MealRow {
 }
 export interface ApprovalRow { meal_id: string; units: number; carbs: number; calculated: number | null; approved_at: string }
 export interface InsulinRow { meal_id: string; meal_units: number | null; correction_units: number | null; given_at: string; logged_by?: string | null }
+export interface ChangeRow { meal_id: string; what: MealChange['what']; value: number; happened_at: string; changed_at: string; by_adult: boolean; settled_at?: string | null }
 export interface Snapshot {
   patient: { id: string; display_name: string; clinic: ClinicVisit | null; rev: number; owner_id: string };
   members: Member[];
@@ -32,16 +33,17 @@ export interface Snapshot {
   meals: MealRow[];
   approvals: ApprovalRow[];
   insulin: InsulinRow[];
+  changes: ChangeRow[];
   saved: { kind: 'food' | 'meal'; id: string; data: Food | SavedMeal }[];
 }
 
-/** Approvals and insulin are left out on purpose: they reach the server only through its own checked functions. */
+/** Approvals, insulin and past values are left out on purpose: the server writes them itself, in its own checked functions. */
 export function mealToRow(patientId: string, m: Meal) {
-  const { id, eatenAt, totalCarbs, bgBefore, photoUri, dose: _d, mealInsulin: _m, correctionInsulin: _c, insulinGivenAt: _g, insulinLoggedBy: _b, ...rest } = m;
+  const { id, eatenAt, totalCarbs, bgBefore, photoUri, dose: _d, mealInsulin: _m, correctionInsulin: _c, insulinGivenAt: _g, insulinLoggedBy: _b, changes: _x, ...rest } = m;
   return { patient_id: patientId, id, eaten_at: eatenAt, total_carbs: totalCarbs, bg_before: bgBefore, data: { ...rest, hasPhoto: !!photoUri } };
 }
 
-export function rowToMeal(r: MealRow, a: ApprovalRow | undefined, i: InsulinRow | undefined): Meal {
+export function rowToMeal(r: MealRow, a: ApprovalRow | undefined, i: InsulinRow | undefined, changes?: ChangeRow[]): Meal {
   const { hasPhoto, ...rest } = r.data as { hasPhoto?: boolean };
   return {
     tags: [], note: '', items: [], carbsLow: r.total_carbs, carbsHigh: r.total_carbs, bgAfter2h: null, bgAfterAt: null,
@@ -56,6 +58,7 @@ export function rowToMeal(r: MealRow, a: ApprovalRow | undefined, i: InsulinRow 
     correctionInsulin: i?.correction_units ?? null,
     insulinGivenAt: i?.given_at ?? null,
     insulinLoggedBy: i?.logged_by ?? null,
+    changes: changes?.map((x) => ({ what: x.what, value: x.value, at: x.happened_at, changedAt: new Date(x.changed_at).toISOString(), byAdult: x.by_adult, settled: !!x.settled_at })),
   };
 }
 
@@ -75,12 +78,14 @@ export function mealOps(patientId: string, role: LinkRole, prev: Meal | undefine
 }
 
 /** The server's meals, except those with a change of ours still on its way. */
-export function mergeMeals(local: Meal[], snap: Pick<Snapshot, 'meals' | 'approvals' | 'insulin'>, outbox: Pick<Op, 'key'>[]): Meal[] {
+export function mergeMeals(local: Meal[], snap: Pick<Snapshot, 'meals' | 'approvals' | 'insulin'> & Partial<Pick<Snapshot, 'changes'>>, outbox: Pick<Op, 'key'>[]): Meal[] {
   const pending = new Set(outbox.map((o) => o.key));
   const approvals = new Map(snap.approvals.map((a) => [a.meal_id, a]));
   const insulin = new Map(snap.insulin.map((i) => [i.meal_id, i]));
+  const changes = new Map<string, ChangeRow[]>();
+  for (const x of snap.changes ?? []) changes.set(x.meal_id, [x, ...(changes.get(x.meal_id) ?? [])]); // newest first on the server
   return [
-    ...snap.meals.filter((r) => !pending.has(mealKey(r.id))).map((r) => rowToMeal(r, approvals.get(r.id), insulin.get(r.id))),
+    ...snap.meals.filter((r) => !pending.has(mealKey(r.id))).map((r) => rowToMeal(r, approvals.get(r.id), insulin.get(r.id), changes.get(r.id))),
     ...local.filter((m) => pending.has(mealKey(m.id))),
   ].sort((a, b) => b.eatenAt.localeCompare(a.eatenAt));
 }
@@ -91,6 +96,7 @@ const REFUSAL_HE: Record<string, string> = {
   meal_changed: 'הארוחה השתנתה בינתיים. בודקים אותה ומאשרים שוב.',
   already_given: 'כבר נרשם אינסולין לארוחה הזו.',
   low: 'הסוכר נמוך. קודם מטפלים בנמוך.',
+  low_recent: 'בדקות האחרונות נרשם סוכר נמוך. מטפלים, מודדים שוב, ומעדכנים את הערך החדש.',
   over_max: 'הכמות מעל המינון המרבי שהוגדר.',
   no_meal: 'הארוחה הזו כבר לא קיימת.',
   bad_code: 'הקוד לא נכון או שפג תוקפו. מבקשים קוד חדש.',

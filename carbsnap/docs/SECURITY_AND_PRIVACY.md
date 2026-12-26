@@ -19,19 +19,19 @@ Not collected: child's email, date of birth, contacts, advertising ids, analytic
 | Requirement | Today | To do | Phase |
 |---|---|---|---|
 | Secure sign-in | One-time email code; one-time code for a child's phone | Own mail service; list of signed-in devices with sign-out | 1 |
-| Server-side authorization | Row level security, 9 tests | Granular permissions; fix F5 | 0.5, 1 |
+| Server-side authorization | Row level security, 9 tests | Granular permissions | 1 |
 | Encryption in transit | Depends on hosting | HTTPS only, HSTS | 0.5 |
 | Encryption at rest | Provider disk encryption once hosted ⚖ verify in contract | – | 1 |
 | On the device | **Not encrypted** in the browser (F19) | Native: secure storage. Web: a "shared computer" mode that keeps nothing, and wiping on sign-out | 1 |
 | Sessions | Supabase tokens with refresh | Shorter life for a child's phone that is not used; remote sign-out | 1 |
 | Rate limits | Per user and total, in memory | Shared store, per family, budget alarm (F11) | 2 |
-| Audit log | None (F4, F7) | `audit_events`, append only, visible to parents | 1 |
+| Audit log | Replaced insulin and glucose values are kept (`meal_changes`). Settings, consent and access changes are not | `audit_events`, append only, visible to parents | 1 |
 | Photo storage | Text in the database (F17) | Private bucket, short signed links, same permission check | 2 |
 | Consent | One record per diary (F7) | Per person, scoped, can be withdrawn | 1 |
 | Deletion | Whole account and diary: works and is tested | Per profile, export first, stated retention for backups | 1 |
 | API keys | Only on the server; none in the repository | Rotation procedure; secret scan in CI | 0.5 |
 | Isolation between families | Tested | Test each new table with four outsiders (section 5) | always |
-| Headers | None (F18) | CSP, HSTS, no framing, no sniffing, strict referrer | 0.5 |
+| Headers | CSP, HSTS, no framing, no sniffing, no referrer. Tested | Check again on the real host | 1 |
 
 ## 3. Main threats
 

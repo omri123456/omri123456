@@ -6,6 +6,7 @@ import { cloud } from '../cloud/client';
 import { mealKey, mealOps, mergeMeals, refusalText, type LinkRole, type Member, type Op, type Snapshot } from '../cloud/rows';
 import type { DemoWeek } from '../demo/demoWeek';
 import { approveDose, markGiven } from '../domain/dose';
+import { settle, withChanges } from '../domain/history';
 import { newId } from '../domain/id';
 import type { ClinicVisit, Food, GlucoseReading, Meal, PatientSettings, Profile, SavedMeal } from '../domain/types';
 
@@ -65,8 +66,8 @@ interface Store {
   removeFood: (id: string) => void;
   saveMeal: (meal: Meal) => void;
   deleteMeal: (id: string) => void;
-  /** Approving waits for the server, so a parent knows it really reached the child. Resolves to a problem to show, or null. */
-  approve: (meal: Meal, units: number, calculated: number | null, bg: number | null, alsoGiven: boolean) => Promise<string | null>;
+  /** `rechecked`: a low was on the screen and `bg` was typed after it. Approving waits for the server, so a parent knows it really reached the child. Resolves to a problem to show, or null. */
+  approve: (meal: Meal, units: number, calculated: number | null, bg: number | null, alsoGiven: boolean, rechecked: boolean) => Promise<string | null>;
   revoke: (meal: Meal) => Promise<string | null>;
   /** Works offline: what was injected is kept and sent later. */
   given: (meal: Meal, latestBg: number | null) => void;
@@ -277,18 +278,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeFood: (id) => change((s) => ({ ...s, foods: s.foods.filter((f) => f.id !== id) }), (l) => unsaved(l, 'food', id)),
       saveMeal: (meal) => {
         if (meal.photoUri?.startsWith('data:')) rememberPhoto(meal.id, meal.photoUri);
-        change((s) => putMeal(s, meal), (l, s) => mealOps(l.patientId, l.role, s.meals.find((m) => m.id === meal.id), meal));
+        change((s) => putMeal(s, withChanges(s.meals.find((m) => m.id === meal.id), meal, audienceOf(s) !== 'child', new Date())), (l, s) => mealOps(l.patientId, l.role, s.meals.find((m) => m.id === meal.id), meal));
       },
       deleteMeal: (id) =>
-        change((s) => ({ ...s, meals: s.meals.filter((m) => m.id !== id) }), (l) => [{ t: 'delete', key: mealKey(id), table: 'meals', match: { patient_id: l.patientId, id } }]),
-      approve: async (meal, units, calculated, bg, alsoGiven) => {
+        change((s) => ({ ...s, meals: s.meals.filter((m) => m.id !== id) }), (l) => [{ t: 'rpc', key: mealKey(id), fn: 'delete_meal', args: { p_patient: l.patientId, p_meal: id } }]),
+      approve: async (meal, units, calculated, bg, alsoGiven, rechecked) => {
         const now = new Date();
         if (!latest.current.link) {
-          const approved = approveDose(bg == null ? meal : { ...meal, bgBefore: bg }, units, calculated, now);
-          update((s) => putMeal(s, alsoGiven ? markGiven(approved, now, bg) : approved));
+          const approved = approveDose(bg == null ? meal : withChanges(meal, { ...meal, bgBefore: bg }, true, now), units, calculated, now);
+          update((s) => { const t = putMeal(s, alsoGiven ? markGiven(approved, now, bg) : approved); return rechecked ? { ...t, meals: settle(t.meals) } : t; });
           return null;
         }
-        const problem = await decide('approve_dose', (l) => ({ p_patient: l.patientId, p_meal: meal.id, p_units: units, p_carbs: meal.totalCarbs, p_calculated: calculated, p_bg: bg }));
+        const problem = await decide('approve_dose', (l) => ({ p_patient: l.patientId, p_meal: meal.id, p_units: units, p_carbs: meal.totalCarbs, p_calculated: calculated, p_bg: bg, p_rechecked: rechecked }));
         if (problem || !alsoGiven) return problem;
         return decide('log_given', (l) => ({ p_patient: l.patientId, p_meal: meal.id, p_units: units, p_at: new Date().toISOString() }));
       },
@@ -352,8 +353,8 @@ export function useStore(): Store {
 }
 
 /** Families have a parent side and a child side. An adult patient has one screen with both. */
-export function useAudience(): 'parent' | 'child' | 'adult' {
-  const { state } = useStore();
+export const useAudience = () => audienceOf(useStore().state);
+function audienceOf(state: AppState): 'parent' | 'child' | 'adult' {
   if (state.link) return state.link.role === 'guardian' ? 'parent' : state.link.role === 'self' ? 'adult' : 'child';
   const role = state.profile?.role;
   if (role === 'adult' || !role) return 'adult';

@@ -1,0 +1,65 @@
+name: carbsnap
+on:
+  push:
+    paths: ['carbsnap/**', '.github/workflows/carbsnap.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: carbsnap-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: carbsnap
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: carbsnap/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - run: npx expo export --platform web
+        env:
+          EXPO_OFFLINE: '1'
+      - name: No keys in the code or in the built site
+        run: |
+          ! grep -rIlE 'sk-ant-[A-Za-z0-9_-]{20}|sb_secret_[A-Za-z0-9]{10}|service_role["'"'"']?\s*[:=]\s*["'"'"']ey' . --exclude-dir=node_modules
+      - run: npm audit --omit=dev --audit-level=critical
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix server
+      - run: npm test --prefix server
+      - run: npm audit --prefix server --audit-level=high
+
+  # Who may see and change what, checked on a real database that exists only for this run.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: carbsnap/package-lock.json
+      - run: npm ci
+      - run: npx --yes supabase@2 start -x studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,storage-api,supavisor
+      - name: Permission tests
+        run: |
+          eval "$(npx supabase@2 status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" node --test supabase/tests/family.test.mjs

@@ -168,7 +168,7 @@ const PIECES = Array.from({ length: 18 }, (_, i) => {
   return { x: Math.cos(a) * far, y: Math.sin(a) * far, size: 8 + ((i * 5) % 9), color: [brand.yolk, brand.cobalt, brand.mint][i % 3], ring: i % 2 === 0 };
 });
 
-/** Little plates fly out once. For something finished by the person, never for how high or low a value is. */
+/** Little plates fly out once. For a beginning or for something learned, never for insulin or a glucose value. */
 export function Burst({ on }: { on: boolean }) {
   const v = useRef(new Animated.Value(0)).current;
   const motion = useMotion();

@@ -1,3 +1,4 @@
+import { settle, withChanges } from '../src/domain/history';
 import { currentLow, isHeavy, logAfter, logPast, mealInFocus, mealLoop, type LoopContext } from '../src/domain/mealLoop';
 import type { Meal } from '../src/domain/types';
 
@@ -88,6 +89,35 @@ describe('a low right now', () => {
   });
   it('sees a low from the sensor or typed, whichever is there', () => {
     expect(currentLow([meal(130, { bgAfter2h: 64, bgAfterAt: ago(1) })], [cgm(6, 95)], now)).toBe(64);
+  });
+});
+
+describe('values that were replaced', () => {
+  const low = meal(5, { bgBefore: 60 });
+  const edit = (p: Partial<Meal>, byAdult: boolean, from: Meal = low, at = now) => withChanges(from, { ...from, ...p }, byAdult, at);
+  it('stay on the meal, with who and when, and an unchanged meal gains nothing', () => {
+    expect(edit({ bgBefore: 120 }, false).changes).toEqual([{ what: 'before', value: 60, at: low.eatenAt, changedAt: now.toISOString(), byAdult: false }]);
+    expect(edit({ note: 'x' }, false)).toEqual({ ...low, note: 'x' });
+    expect(withChanges(undefined, low, true, now)).toBe(low);
+    const m = meal(130, { mealInsulin: 4, correctionInsulin: 1, insulinGivenAt: ago(120), bgAfter2h: 90, bgAfterAt: ago(5) });
+    expect(edit({ mealInsulin: null, correctionInsulin: null, insulinGivenAt: null, bgAfter2h: null, bgAfterAt: null }, true, m).changes?.map((x) => [x.what, x.value, x.at])).toEqual([['insulin', 5, ago(120)], ['after', 90, ago(5)]]);
+    // The editor builds a meal without them.
+    expect(withChanges(edit({ bgBefore: 120 }, false), { ...low, bgBefore: 130 }, true, now).changes?.map((x) => x.value)).toEqual([60, 120]);
+  });
+  it('a low the child replaced or erased still stands, a mistake an adult fixed does not', () => {
+    expect(currentLow([edit({ bgBefore: 120 }, false)], [], now)).toBe(60);
+    expect(currentLow([edit({ bgBefore: null }, false)], [], now)).toBe(60);
+    expect(currentLow([edit({ bgBefore: 160 }, true)], [], now)).toBeNull();
+  });
+  it('stands for fifteen minutes from the change, or until an adult measures again', () => {
+    const changed = (min: number) => edit({ bgBefore: 120 }, false, low, new Date(ago(min)));
+    expect(currentLow([changed(15)], [], now)).toBe(60);
+    expect(currentLow([changed(16)], [], now)).toBeNull();
+    expect(currentLow(settle([changed(4)]), [], now)).toBeNull();
+    // Another low after that stands again.
+    const [seen] = settle([changed(4)]);
+    expect(currentLow([withChanges({ ...seen, bgBefore: 58 }, { ...seen, bgBefore: 130 }, false, now)], [], now)).toBe(58);
+    expect(currentLow([edit({ bgBefore: 120 }, false, meal(90, { bgBefore: 60 }))], [], now)).toBeNull();
   });
 });
 

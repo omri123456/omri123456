@@ -20,6 +20,8 @@ export const LATE_FROM_MIN = 180;
 export const LATE_UNTIL_MIN = 300;
 /** After this long it is time to measure again. */
 const LOW_STANDS_MIN = 15;
+/** A replaced low that was measured longer ago than this is history. */
+const REPLACED_LOW_MIN = 60;
 
 export type InsulinStep =
   | { state: 'given'; units: number; at: string }
@@ -118,7 +120,8 @@ export function logAfter(meal: Meal, mgdl: number, at: Date): Meal {
 /**
  * A low that needs attention now, whichever meal it was written with: nothing may be approved while it stands. The
  * sensor and typed values are looked at apart, because sensors lag: a higher sensor value does not cancel a typed low,
- * only a newer typed value or fifteen minutes do.
+ * only a newer typed value or fifteen minutes do. A low that was replaced or erased on the child's side stands as
+ * well, until an adult measures again and writes the new value. The server checks the same (standing_low in 0002_history.sql).
  */
 export function currentLow(meals: Meal[], readings: GlucoseReading[], now: Date): number | null {
   const newest = (xs: { at: string; mgdl: number }[]) => xs
@@ -129,5 +132,8 @@ export function currentLow(meals: Meal[], readings: GlucoseReading[], now: Date)
     ...(m.bgBefore != null ? [{ at: m.dose?.approvedAt ?? m.eatenAt, mgdl: m.bgBefore }] : []),
     ...(m.bgAfter2h != null && m.bgAfterAt ? [{ at: m.bgAfterAt, mgdl: m.bgAfter2h }] : []),
   ]));
-  return newest([typed, newest(readings)].filter((r) => r != null && isLow(r.mgdl)))?.mgdl ?? null;
+  const replaced = newest(meals.flatMap((m) => m.changes ?? [])
+    .filter((x) => x.what !== 'insulin' && isLow(x.value) && !x.byAdult && minutesSince(x.at, now) <= REPLACED_LOW_MIN && !x.settled)
+    .map((x) => ({ at: x.changedAt, mgdl: x.value })));
+  return newest([typed, newest(readings), replaced].filter((r) => r != null && isLow(r.mgdl)))?.mgdl ?? null;
 }

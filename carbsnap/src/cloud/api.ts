@@ -44,13 +44,14 @@ export async function fetchRev(patientId: string): Promise<number | null> {
 
 export async function fetchSnapshot(patientId: string): Promise<Snapshot | null> {
   const from = (t: string, cols = '*') => cloud!.from(t).select(cols);
-  const [p, members, settings, meals, approvals, insulin, saved] = await Promise.all([
+  const [p, members, settings, meals, approvals, insulin, changes, saved] = await Promise.all([
     from('patients').eq('id', patientId),
     from('members').eq('patient_id', patientId).order('joined_at'),
     from('patient_settings').eq('patient_id', patientId),
     from('meals', 'id,eaten_at,total_carbs,bg_before,data').eq('patient_id', patientId).order('eaten_at', { ascending: false }).limit(500),
     from('dose_approvals').eq('patient_id', patientId).is('revoked_at', null).order('approved_at', { ascending: false }).limit(500),
     from('insulin_logs').eq('patient_id', patientId).order('given_at', { ascending: false }).limit(1000),
+    from('meal_changes').eq('patient_id', patientId).order('changed_at', { ascending: false }).limit(500),
     from('saved_items').eq('patient_id', patientId),
   ]);
   const patient = must<Snapshot['patient'][]>(p)[0];
@@ -62,6 +63,7 @@ export async function fetchSnapshot(patientId: string): Promise<Snapshot | null>
     meals: must(meals),
     approvals: must(approvals),
     insulin: must(insulin),
+    changes: must(changes),
     saved: must(saved),
   };
 }

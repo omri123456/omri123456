@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { createApp } from './index.mjs';
+import { connect } from 'node:net';
+import { createApp, securityHeaders } from './index.mjs';
 import { candidatesFor, cleanItems } from '../src/domain/recognition.ts';
 import { findFoods, recognize, talk } from './recognize.mjs';
 
@@ -78,6 +79,30 @@ test('endpoint guards', async () => {
   assert.equal((await post({ 'content-type': 'text/plain' })).status, 403);
   assert.equal((await post({ 'content-type': 'application/json', origin: 'https://evil.example' })).status, 403);
   assert.equal((await post({ 'content-type': 'application/json' })).status, 503);
+});
+
+/** Sends bytes as they are: fetch() would tidy up exactly what this checks. */
+const raw = (path, headers = '', method = 'GET') => new Promise((resolve, reject) => {
+  const s = connect(server.address().port, '127.0.0.1', () => s.write(`${method} ${path} HTTP/1.1\r\nHost: x\r\n${headers}Connection: close\r\n\r\n`));
+  let all = '';
+  s.on('data', (d) => (all += d)).on('end', () => resolve(Number(/^HTTP\/1\.1 (\d+)/.exec(all)?.[1]))).on('error', reject);
+});
+test('a malformed request gets an answer and the server stays up', async () => {
+  for (const path of ['//', '///', '//api/recognize', '/%', '/%2e%2e/%2e%2e/package.json', '/a?b=%', '*', 'http://', '/\\'])
+    assert.ok((await raw(path)) < 500, path);
+  for (const origin of ['null', 'x', 'http://', '::'])
+    assert.equal(await raw('/api/recognize', `Origin: ${origin}\r\nContent-Type: application/json\r\n`, 'POST'), 403, origin);
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});
+
+test('every answer carries the security headers, and only our own accounts server may be reached', async () => {
+  for (const path of ['/', '/api/health']) {
+    const h = (await fetch(base + path)).headers;
+    assert.match(h.get('content-security-policy'), /script-src 'self';.*frame-ancestors 'none'/);
+    assert.equal(h.get('x-content-type-options'), 'nosniff');
+    assert.equal(h.get('referrer-policy'), 'no-referrer');
+  }
+  assert.match(securityHeaders('https://abc.supabase.co')['content-security-policy'], /connect-src 'self' data: blob: https:\/\/abc\.supabase\.co wss:\/\/abc\.supabase\.co;/);
 });
 
 test('with accounts, only signed-in phones get recognition, each within its limit', async () => {

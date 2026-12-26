@@ -18,6 +18,27 @@ const MAX_BODY = 6 * 1024 * 1024;
 const MAX_PER_USER = 60;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
+/**
+ * What the browser may load: this site, and the accounts server when there is one. Styles are inline because
+ * react-native-web writes them while it runs. HSTS counts only where the site is served over HTTPS.
+ */
+export function securityHeaders(accounts) {
+  const db = accounts ? new URL(accounts).origin : null;
+  return {
+    'content-security-policy': [
+      "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
+      `connect-src 'self' data: blob:${db ? ` ${db} ${db.replace(/^http/, 'ws')}` : ''}`, "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+    ].join('; '),
+    'strict-transport-security': 'max-age=31536000',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'no-referrer',
+    'permissions-policy': 'camera=(self), microphone=(self), geolocation=(), payment=()',
+  };
+}
+
+const hostOf = (origin) => (URL.canParse(origin) ? new URL(origin).host : null);
+
 const json = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
@@ -65,7 +86,8 @@ export function supabaseUsers(url, key) {
 }
 
 /** `userOf` turns a token into a user id. Without it everyone shares one limit. */
-export function createApp(client, model, userOf, { perHour = Number(process.env.MAX_RECOGNITIONS_PER_HOUR ?? 120) } = {}) {
+export function createApp(client, model, userOf, { perHour = Number(process.env.MAX_RECOGNITIONS_PER_HOUR ?? 120), accounts } = {}) {
+  const headers = Object.entries(securityHeaders(accounts));
   let recent = [];
   const allow = (user) => {
     const hourAgo = Date.now() - 3600_000;
@@ -74,14 +96,17 @@ export function createApp(client, model, userOf, { perHour = Number(process.env.
     recent.push({ at: Date.now(), user });
     return true;
   };
-  return createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
+  const handle = async (req, res) => {
+    for (const [k, v] of headers) res.setHeader(k, v);
+    // Built by hand and not from req.url as a whole: a path that starts with // would be read as a host name.
+    const url = new URL('http://x');
+    url.pathname = req.url.split('?')[0];
     if (url.pathname === '/api/health') return json(res, 200, { recognition: !!client });
     if (url.pathname === '/api/recognize' || url.pathname === '/api/talk') {
       if (req.method !== 'POST') return json(res, 405, { error: 'method' });
       // Same-origin JSON only, so another website can't spend the key.
       const origin = req.headers.origin;
-      if (!String(req.headers['content-type']).startsWith('application/json') || (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { error: 'forbidden' });
+      if (!String(req.headers['content-type']).startsWith('application/json') || (origin && hostOf(origin) !== req.headers.host)) return json(res, 403, { error: 'forbidden' });
       if (!client) return json(res, 503, { error: 'no_key' });
       try {
         let user = null;
@@ -108,7 +133,15 @@ export function createApp(client, model, userOf, { perHour = Number(process.env.
     if (!file.startsWith(root + path.sep) || !existsSync(file) || statSync(file).isDirectory()) file = path.join(root, 'index.html');
     if (!existsSync(file)) return json(res, 404, { error: 'build the site first: npm run build:web' });
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
-    createReadStream(file).pipe(res);
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  };
+  // One bad request must never take the server down for everyone else.
+  return createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      console.error(`request failed: ${e?.code ?? e?.name}`);
+      if (res.headersSent) res.destroy();
+      else json(res, 500, { error: 'failed' });
+    });
   });
 }
 
@@ -117,7 +150,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const client = process.env.ANTHROPIC_API_KEY && model ? new Anthropic({ timeout: 120_000 }) : null;
   const { SUPABASE_URL, SUPABASE_KEY } = process.env;
   if (SUPABASE_URL && !SUPABASE_KEY) throw new Error('SUPABASE_URL is set but SUPABASE_KEY is missing');
-  createApp(client, model, SUPABASE_URL ? supabaseUsers(SUPABASE_URL, SUPABASE_KEY) : undefined).listen(PORT, HOST, () => {
+  createApp(client, model, SUPABASE_URL ? supabaseUsers(SUPABASE_URL, SUPABASE_KEY) : undefined, { accounts: SUPABASE_URL }).listen(PORT, HOST, () => {
     console.log(`CarbSnap: http://localhost:${PORT}`);
     console.log(SUPABASE_URL ? 'Recognition needs a signed-in phone.' : 'Recognition is open to anyone who can reach this address.');
     console.log(client ? 'Photo recognition is on.' : 'Photo recognition is off: set ANTHROPIC_API_KEY and RECOGNITION_MODEL to turn it on.');

@@ -88,7 +88,7 @@ export function AdultDose({ meal, self }: { meal: Meal; self: boolean }) {
     setBusy(false);
     setConfirming(null);
   };
-  const accept = (units: number) => wait(approve(meal, units, calculated, bg, self));
+  const accept = (units: number) => wait(approve(meal, units, calculated, bg, self, standing != null && bg != null && !isLow(bg)));
   const submitTyped = () => {
     const r = checkTypedDose(typed, settings);
     if ('error' in r) return setError(r.error);

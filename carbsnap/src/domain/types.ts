@@ -77,6 +77,18 @@ export interface MealItem {
 
 export type MealTag = 'exercise' | 'sick' | 'stress' | 'high_fat';
 
+/** A value that used to be on a meal: units of insulin, or glucose in mg/dL before or after it. */
+export interface MealChange {
+  what: 'insulin' | 'before' | 'after';
+  value: number;
+  /** When it was injected or measured. */
+  at: string;
+  changedAt: string;
+  byAdult: boolean;
+  /** A low that an adult saw and then measured again. */
+  settled?: boolean;
+}
+
 export interface Meal {
   id: string;
   /** A data: URI, a file URI, or `demo:<key>` for the bundled sample photos. */
@@ -97,6 +109,8 @@ export interface Meal {
   insulinGivenAt?: string | null;
   /** In a shared diary: the member whose phone logged the insulin. */
   insulinLoggedBy?: string | null;
+  /** Insulin and glucose values that were later replaced or erased, oldest first. */
+  changes?: MealChange[];
   tags: MealTag[];
   note: string;
 }

@@ -134,10 +134,13 @@ One family per current owner; each `patients` row joins it; each `members` row b
 
 ## 5. Phase 1 fixes to care records
 
-- `insulin_logs` gets its own id, `replaces` and `voided_at`; one live row per meal through a partial unique index. (F4)
-- `meals` gets `deleted_at` and is hidden, not removed. Approvals and insulin records no longer cascade. Permanent removal happens only when a profile or account is deleted. (F4)
-- Glucose attached to a meal is stored with who entered it and when. After a low, a higher value for the same meal must be a **new** reading; the low stays. (F2)
-- `approve_dose` looks at every glucose value of the last 15 minutes in the profile, not only this meal's. (F3)
+**Done** in `supabase/migrations/0002_history.sql`, in a simpler form than first planned: one append-only table for every replaced value, and not a version chain inside each table.
+
+- `meal_changes` keeps every insulin or glucose value that was replaced or erased: the value, when it was given or measured, when it changed, by whom, and whether that was an adult. Triggers write it; nobody in the app can. (F4)
+- A meal with insulin, an approval or a low is hidden (`deleted_at`) and its photo is deleted. A meal without any of these is really deleted. Permanent removal of the rest happens when the profile or account is deleted. (F4)
+- A low that a child's phone replaced, erased or deleted stands for 15 minutes from the change, or until an adult who saw it types a new measurement (`settled_at`). (F2)
+- `approve_dose` checks the whole profile for a typed low from the last 15 minutes, not only this meal. The rule is the same as on the phone (`currentLow`). (F3)
+- Only the person who opened the diary removes another adult. (F5)
 
 ## 6. Phase 2 and later, main columns
 

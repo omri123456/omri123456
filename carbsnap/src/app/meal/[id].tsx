@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { SOURCE_LABEL_HE } from '../../data/catalog';
 import { TAG_LABELS_HE } from '../../domain/clinicExport';
 import { givenUnits } from '../../domain/dose';
+import { isLow } from '../../domain/glucose';
 import { currentLow, mealLoop } from '../../domain/mealLoop';
 import { formatDuration } from '../../domain/glucoseCurve';
 import { formatGlucose } from '../../domain/units';
@@ -15,7 +16,7 @@ import { Button } from '../../ui/Button';
 import { GlucoseValue } from '../../ui/GlucoseValue';
 import { Divider, Row, Screen, Section } from '../../ui/Layout';
 import { LoopSteps } from '../../features/loop/LoopSteps';
-import { lateText, loggedBy, loopText } from '../../features/loop/loopText';
+import { changeLine, lateText, loggedBy, loopText } from '../../features/loop/loopText';
 import { MealAction, mealNeedsAdult } from '../../features/loop/MealAction';
 import { useLoopContext } from '../../features/loop/useLoop';
 import { ChildDose } from '../../features/dose/ChildDose';
@@ -138,6 +139,15 @@ export default function MealScreen() {
                   <Text variant="title2" numeric tone={meal.correctionInsulin == null ? 'secondary' : 'primary'}>{meal.correctionInsulin == null ? '—' : `${meal.correctionInsulin} יח׳`}</Text>
                 </View>
               </Row>
+              {meal.changes?.length ? (
+                <>
+                  <Divider />
+                  <View style={{ gap: 4 }}>
+                    <Text variant="footnote" tone="secondary">מה היה רשום קודם</Text>
+                    {meal.changes.map((x, i) => <Text key={i} variant="subhead" numeric>{changeLine(x, unit, child)}</Text>)}
+                  </View>
+                </>
+              ) : null}
               {meal.tags.length || meal.note ? (
                 <>
                   <Divider />
@@ -168,7 +178,7 @@ export default function MealScreen() {
           {audience === 'child' && givenUnits(meal) != null ? null : <Button kind="secondary" large label={meal.bgAfter2h == null ? 'השלמת ערכים ועריכה' : 'עריכה'} onPress={() => setEditing(true)} />}
           {confirmDelete ? (
             <View style={{ gap: space.sm }}>
-              <Text>למחוק את הארוחה מהיומן? אי אפשר לבטל.</Text>
+              <Text>למחוק את הארוחה מהיומן? אי אפשר לבטל.{state.link && (givenUnits(meal) != null || meal.dose || meal.changes?.length || isLow(meal.bgBefore) || isLow(meal.bgAfter2h)) ? ' מה שנרשם בה על אינסולין וסוכר נשמר בשרת עד שמוחקים את היומן כולו.' : ''}</Text>
               <Button label="מחיקה" onPress={() => { deleteMeal(meal.id); back(); }} />
               <Button kind="secondary" label="ביטול" onPress={() => setConfirmDelete(false)} />
             </View>

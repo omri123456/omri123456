@@ -84,13 +84,25 @@ const SAID: [string, string][] = [
   ['חומוס ממרח', 'סלט חומוס'],
   ['ממרח חומוס', 'סלט חומוס'],
   ['פיצה מרגריטה', 'פיצה גבינה'],
+  ['שניצל עוף', 'שניצל חזה עוף מטוגן'],
+  ['מילקי', 'מעדן חלב מילקי'],
 ];
+/** What a single word means at the table. Only when it is all that was asked: שניצל תירס and טחינה גולמית are other foods. */
+const ALONE: Record<string, string> = { חומוס: 'סלט חומוס', שניצל: 'שניצל חזה עוף מטוגן', פלאפל: 'כדורי פלאפל מטוגנים', טחינה: 'סלט טחינה' };
 
 /** The query itself, and the same query in the database's words when there is one. */
 export function phrasings(query: string): string[] {
   const q = normalize(query);
+  if (Object.hasOwn(ALONE, q)) return [q, ALONE[q]];
   const hit = SAID.map(([say, db]) => [normalize(say), normalize(db)]).filter(([say]) => q === say || q.startsWith(`${say} `)).sort((a, b) => b[0].length - a[0].length)[0];
   return hit ? [q, hit[1] + q.slice(hit[0].length)] : [q];
+}
+
+/** Foods as they are sold before cooking. Nobody's plate holds them, so they come last unless that is what was asked for. */
+const NOT_ON_A_PLATE = ['יבש', 'קמח', 'אבקה', 'להכנת', 'גולמי', 'מיובש'].map((w) => words(w)[0]);
+function uncooked(name: string, query: string): boolean {
+  const has = (s: string) => /לא מבושל/.test(normalize(s)) || words(s).some((w) => NOT_ON_A_PLATE.includes(stem(w)));
+  return has(name) && !has(query);
 }
 
 export function scoreFood(name: string, nameEn: string, query: string): number | null {
@@ -113,6 +125,7 @@ export function scoreFood(name: string, nameEn: string, query: string): number |
   // Shorter names are usually the generic item; commas mark descriptions and brands.
   score -= Math.min(name.length, 80) / 4;
   score -= (name.match(/,/g)?.length ?? 0) * 2;
+  if (uncooked(name, query)) score -= 40;
   return score;
 }
 
