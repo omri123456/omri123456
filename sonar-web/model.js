@@ -69,7 +69,8 @@
     }
     setInfo(info) { this.s.info = info; this.power = new Float32Array(info.nBins); this.notify('info'); }
 
-    pushFrame(f, stats, now, latencyMs) {
+    pushFrame(f, stats, now, latencyMs, phoneMoving) {
+      if (phoneMoving) f = Object.assign({}, f, { target: null, tracks: [], breath: null });
       const s = this.s, before = s.status;
       if (s.run === 'idle' || !s.info || !this.power) return;
       this.lastFrameAt = now;
@@ -105,7 +106,8 @@
       while (this.trail.length && f.t - this.trail[0].t > 4) this.trail.shift();
 
       const wasLocked = s.status === 'locked';
-      if (!s.signal.ok) {
+      if (phoneMoving && s.signal.ok) { if (wasLocked) this.markLost(f.t); s.target = null; s.breath = null; this.breathAt = -99; s.status = 'phone'; this.hits = 0; }
+      else if (!s.signal.ok) {
         if (wasLocked) this.markLost(f.t);
         s.target = null; s.status = 'nosignal'; this.hits = 0;
       } else if (f.target || s.breath) {
@@ -133,7 +135,7 @@
       if (this.open && s.target) {
         const e = this.open; e.end = f.t;
         e.min = Math.min(e.min, s.target.range); e.max = Math.max(e.max, s.target.range);
-        e.conf = Math.max(e.conf, s.target.conf); e.state = s.target.state;
+        e.conf = Math.max(e.conf, s.target.conf); e.state = s.target.state; e.motion = s.target.motion;
         if (s.breath) e.breath = s.breath.rate;
       }
       if (f.t - this.lastHist >= C.HIST_DT - 1e-3) this.sample(f.t);

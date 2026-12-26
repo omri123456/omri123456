@@ -50,7 +50,7 @@
   class RoomMonitor {
     constructor() { this.profile = null; this.reset(); }
     reset() { this.buf = []; this.match = null; this.bangs = []; this.noise = null; this.base = null; this.t = 0; }
-    setProfile(p) { this.profile = p; this.match = null; }
+    setProfile(p) { this.profile = p; this.match = null; this.on = false; }
     push(f, info) {
       this.t = f.t; if (f.noisy) this.bangs.push(f.t); while (this.bangs.length && f.t - this.bangs[0] > 30) this.bangs.shift();
       const n = f.directDb - f.snrDb; if (!f.noisy && isFinite(n)) { this.noise = this.noise == null ? n : this.noise + 0.03 * (n - this.noise); if (f.t > 3 && (this.base == null || this.noise < this.base)) this.base = this.noise; }
@@ -61,7 +61,8 @@
       }
       return false;
     }
-    get state() { return { match: this.match, applied: this.match != null && this.match >= MATCH, bangsPerMin: this.t > 5 ? (this.bangs.length * 60) / Math.min(30, this.t) : 0, noiseRise: this.noise != null && this.base != null ? this.noise - this.base : 0 }; }
+    // Once in use, the profile stays in use down to 65%, so it doesn't flip at the limit.
+    get state() { this.on = this.match != null && this.match >= (this.on ? MATCH - 0.1 : MATCH); return { match: this.match, applied: this.on, bangsPerMin: this.t > 5 ? (this.bangs.length * 60) / Math.min(30, this.t) : 0, noiseRise: this.noise != null && this.base != null ? this.noise - this.base : 0 }; }
   }
 
   // What to do next, each with the number behind it.

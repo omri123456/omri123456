@@ -72,9 +72,9 @@
       this.clearSpec(); if (this.mMap) { this.mMap.clear(); this.eMap.clear(); }
       this.dirty = true;
     }
-    enter() { this.e.setLab(true); this.clearSpec(); this.env = { lo: [], hi: [] }; this.dirty = true; }
+    enter() { App.lab('view', true); this.clearSpec(); this.env = { lo: [], hi: [] }; this.dirty = true; }
     clearSpec() { if (this.spec) { this.spec.clear(); this.specBand.clear(); } }
-    leave() { this.e.setLab(false); }
+    leave() { App.lab('view', false); }
     resize() { this.dirty = true; Anim.wake(); }
 
     // Every frame, in any mode: keep the range map continuous (one column each).

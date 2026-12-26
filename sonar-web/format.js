@@ -14,7 +14,8 @@
         case 'acquiring': return ['Acquiring signal', 'Learning the room', 'info'];
         case 'scanning': return ['Scanning', 'No one detected', 'info'];
         case 'detecting': return ['Contact', 'Confirming target', 'warn'];
-        case 'locked': return ['Target locked', Fmt.motion(s), 'good', T];
+        case 'phone': return ['Phone is moving', 'Put it down to measure', 'warn'];
+        case 'locked': if (T.motion === 'machine') return ['Steady motion', 'May be a fan or a machine', 'warn', T]; return ['Target locked', Fmt.motion(s), 'good', T];
         case 'lost': return ['Signal lost', s.last ? `Last seen at ${m(s.last.range)}` : 'Target gone', 'bad'];
         case 'nosignal': return ['No sonar signal', 'Uncover the bottom speaker or raise the volume', 'bad'];
         case 'stalled': return ['Microphone stalled', 'No audio is arriving. Stop, then start again', 'bad'];
@@ -25,7 +26,9 @@
       const T = s.target;
       if (!T) return '—';
       if (T.state === 'breathing') return `Still, breathing ${s.breath ? s.breath.rate.toFixed(0) : '—'}/min`;
-      if (T.state === 'still') return 'Present, holding still';
+      if (T.motion === 'machine') return 'Constant motion in one place';
+      if (T.state === 'still') return 'Nearly still';
+      if (!T.heading && T.motion === 'inplace') return 'Moving on the spot';
       return T.heading ? `${HEAD[T.heading]} · ${Math.abs(T.speed).toFixed(1)} m/s` : 'Moving';
     },
     signal(s) {

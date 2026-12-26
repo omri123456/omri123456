@@ -109,7 +109,7 @@
       }
     }
     fail() { this.failed = true; this.el.classList.add('failed'); }
-    resize() { const c = this.canvas; if (!c.clientWidth) return; const r = Anim.dpr; this.w = c.clientWidth; this.h = c.clientHeight; const W = Math.round(this.w * r), Hh = Math.round(this.h * r); if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; } this.inset = this.ui.hud.offsetHeight + 24; Anim.wake(); }
+    resize() { const c = this.canvas, h = getComputedStyle(this.el).getPropertyValue('--cyan').trim(); if (/^#\w{6}$/.test(h)) this.accent = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); if (!c.clientWidth) return; const r = Anim.dpr; this.w = c.clientWidth; this.h = c.clientHeight; const W = Math.round(this.w * r), Hh = Math.round(this.h * r); if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; } this.inset = this.ui.hud.offsetHeight + 24; Anim.wake(); }
 
     draw(t, dt) {
       const s = this.m.s, run = s.run === 'live' || s.run === 'demo', on = run && s.signal.ok, v = this.vis.update(s, dt); this.hud(s);
@@ -122,7 +122,7 @@
       const eye = [Math.sin(yaw) * Math.cos(pit) * dist, Math.max(0.12, ty + Math.sin(pit) * dist), tz + Math.cos(yaw) * Math.cos(pit) * dist];
       const P = persp(0.84, this.w / this.h, 0.05, 30); P[9] = -(this.inset / this.h) * 0.7; // leave room for the readout below
       const vp = mul(P, look(eye, [0, ty, tz]));
-      const C = [0.13, 0.83, 0.93], tint = s.status === 'detecting' ? [1, 0.68, 0.25] : s.target ? C : [1, 0.4, 0.42];
+      const C = this.accent || [0.13, 0.83, 0.93], tint = s.status === 'detecting' ? [1, 0.68, 0.25] : s.target ? C : [1, 0.4, 0.42];
       if (on) { const p = this.m.power, i = s.info; for (let q = 0; q < STOPS; q++) { const a = Math.floor((q / STOPS) * p.length), b = Math.floor(((q + 1) / STOPS) * p.length); let mx = 0; for (let j = a; j < b; j++) if (i.binRange[j] >= i.minRange && p[j] > mx) mx = p[j]; this.lev[q] = damp(this.lev[q], Math.max(0, Math.min(1, (10 * Math.log10(mx / s.motionFloor + 1e-9) - 7) / 22)), 10, dt); } }
 
       gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(0.012, 0.028, 0.062, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -136,7 +136,7 @@
       if (on && f < 0.6) { const u = calm ? 0.5 : (t * 0.22) % 1; use('curtain', { base: C, a: (1 - f / 0.6) * Math.sin(Math.PI * u), off: [0, 0, -u * 5.2], scl: [2.6, 2.5, 1] }); put('curtain'); }
       use('line', { base: on ? C : [0.4, 0.5, 0.6], a: on ? 0.5 : 0.25, off: [0, 0, 0], scl: [0.04, 0.012, 0.08] }); put('box');
       if (on && !calm) for (let i = 0; i < 2; i++) { const u = (t * 0.32 + i / 2) % 1; use('line', { base: C, a: 0.16 * (1 - u), off: [0, 0, 0], scl: [u * 2.4, 0.3 * (1 - u) + 0.02, u * 2.4] }); put('band'); }
-      if (al > 0.01 && this.geo.body) {
+      if (al > 0.01 && this.geo.body && !(s.target && s.target.motion === 'machine')) { // a machine-like source gets its ring, not a body
         this.scan = calm ? 0.95 : 0.9 + 0.95 * Math.sin(t * 1.1);
         const br = s.breath && s.target && s.target.state === 'breathing' && !calm ? 0.011 * Math.sin((t * s.breath.rate * 2 * Math.PI) / 60) : 0;
         const U = { eye, r, br, t: t % 1000, tint, scan: this.scan, still: calm ? 1 : 0, gl: s.target || calm ? 0 : 1 - al };

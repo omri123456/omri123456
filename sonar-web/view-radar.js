@@ -84,10 +84,15 @@
       for (const p of this.m.trail) { const age = s.t - p.t; if (age > 0.25 && Math.round(p.t * 6) !== this.lastTrail) { this.lastTrail = Math.round(p.t * 6); g.strokeStyle = Anim.rgba(col, 0.16 * (1 - age / 4)); g.lineWidth = 1.5; g.beginPath(); g.arc(c, c, this.px(p.r), 0, 7); g.stroke(); } }
       g.strokeStyle = Anim.rgba(col, 0.14 + 0.2 * conf); g.lineWidth = Math.max(5, this.px(0.17)); g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke();
       g.strokeStyle = Anim.rgba(col, 0.9); g.lineWidth = 1.5; g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke();
+      // other movements: thinner rings, no figure
+      g.font = '600 12px -apple-system, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const o of s.others || []) { if (!s.target || Math.abs(o.range - s.target.range) < 0.4) continue; const q = this.px(o.range); g.strokeStyle = Anim.rgba(T.blue, 0.9); g.lineWidth = 1.5; g.setLineDash([5, 5]); g.beginPath(); g.arc(c, c, q, 0, 7); g.stroke(); g.setLineDash([]); const t2 = o.range.toFixed(1) + ' m', x2 = c - q * 0.707, y2 = c + q * 0.707; g.fillStyle = T.well; g.fillRect(x2 - 17, y2 - 8, 34, 16); g.fillStyle = T.ink; g.fillText(t2, x2, y2); }
       // figure
       const h = Math.max(54, S_(this.S)), cy = Math.max(h / 2 + 4, y - h / 2 + 4); // feet on the measured ring
       g.shadowColor = col; g.shadowBlur = 18 * (g.getTransform ? g.getTransform().a : 1);
-      Body.draw2D(g, c, cy + h / 2, h, Anim.theme.figure || T.ink); g.shadowBlur = 0;
+      // Constant motion that looks like a machine gets a marker, not a person.
+      if (s.target && s.target.motion === 'machine') { g.strokeStyle = T.amber; g.lineWidth = 3; g.save(); g.translate(c, cy); g.rotate(Math.PI / 4); g.strokeRect(-11, -11, 22, 22); g.restore(); }
+      else Body.draw2D(g, c, cy + h / 2, h, Anim.theme.figure || T.ink); g.shadowBlur = 0;
       // breathing halo beats at the measured rate
       if (s.breath && s.target && s.target.state === 'breathing' && !Anim.reduced) {
         const u = 0.5 + 0.5 * Math.sin((t * s.breath.rate * 2 * Math.PI) / 60);

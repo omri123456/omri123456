@@ -28,7 +28,7 @@
       for (const [k, name, color, yFmt] of CHARTS) chart(k, name, { color, yFmt, xFmt: age, fill: k === 'activity' });
       chart('wave', 'Breathing waveform', { color: 'cyan', yFmt: (v, f) => v.toFixed(1) + (f ? ' mm' : ''), xFmt: (v) => +v.toFixed(1) + ' s' });
       App.seg(el.querySelector('[data-seg=dash]'), String(this.win), (v) => { this.win = +v; App.save('dashWin', v); this.force = true; Anim.wake(); });
-      this.list = el.querySelector('.events');
+      this.list = el.querySelector('.events'); this.tip = el.querySelector('.insight-row'); this.tip.onclick = () => App.hub.open('insights');
     }
     enter() { this.force = true; }
     leave() {}
@@ -46,6 +46,7 @@
       Fmt.stat(c.breath, Fmt.breath(s));
       Fmt.stat(c.session, [Fmt.clock(s.t), run ? (s.run === 'demo' ? 'Demo data' : 'Sensing') : s.t ? 'Last session' : 'Not started', run ? 'info' : 'off']);
       c.signal.querySelector('.meter i').style.transform = `scaleX(${s.signal.level})`; c.conf.querySelector('.meter i').style.transform = `scaleX(${T ? T.conf : 0})`;
+      const top = run && App.insights && App.insights.list && App.insights.list[0]; Fmt.tone(this.tip, top ? top.tone : 'off'); Fmt.set(this.tip.children[0], top ? top.title : 'Insights'); Fmt.set(this.tip.children[1], top ? `${top.basis === 'measured' ? 'Measured' : 'Estimate'} · ${Math.round(top.conf * 100)}% confidence` : 'Explanations appear here while sensing');
       this.charts(s, run); this.events(s);
       return run;
     }
@@ -70,7 +71,7 @@
       for (const e of E) {
         const li = document.createElement('li'), live = e === this.m.open; li.dataset.tone = live ? 'good' : 'off';
         const rg = e.max - e.min < 0.1 ? Fmt.m((e.min + e.max) / 2) : `${e.min.toFixed(2)}–${Fmt.m(e.max)}`;
-        for (const [tag, x] of [['time', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })], ['b', rg], ['span', live ? 'Now · ' + Fmt.clock(e.end - e.start) : Fmt.clock(Math.max(1, e.end - e.start))], ['small', `${Math.round(e.conf * 100)}% peak confidence${e.breath ? ` · breathing ${e.breath.toFixed(0)}/min` : ''}`]]) { const n = document.createElement(tag); n.textContent = x; li.append(n); }
+        for (const [tag, x] of [['time', new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })], ['b', rg], ['span', live ? 'Now · ' + Fmt.clock(e.end - e.start) : Fmt.clock(Math.max(1, e.end - e.start))], ['small', `${Math.round(e.conf * 100)}% peak confidence${e.motion === 'machine' ? ' · machine-like' : ''}${e.breath ? ` · breathing ${e.breath.toFixed(0)}/min` : ''}`]]) { const n = document.createElement(tag); n.textContent = x; li.append(n); }
         this.list.append(li);
       }
     }
