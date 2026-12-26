@@ -119,7 +119,10 @@
         const x = L && this.frame.mag, n = x ? x.length : 0, y = (j) => 20 * Math.log10(x[j] + 1e-9);
         this.cards.echo.plot.set({ n, x: (j) => i.binRange[j], y, full: [0, 5], y0: -90, y1: 0, yt: [-90, -60, -30, 0], noDot: true, empty: x ? null : none, marks: L ? L.echoes.map((e) => ({ x: e.range, y: e.db, label: Fmt.m(e.range) })) : [] });
         const tb = this.cards.echo.card.querySelector('tbody'), key = L ? L.echoes.map((e) => e.range.toFixed(2) + e.db.toFixed(0)).join() : '';
-        if (tb.__k !== key) { tb.__k = key; tb.innerHTML = (L && L.echoes.length ? L.echoes : []).map((e) => `<tr><td>${Fmt.m(e.range)}</td><td>${(e.tof * 1000).toFixed(2)} ms</td><td>${e.db.toFixed(0)} dB</td></tr>`).join('') || `<tr><td colspan="3">${L ? 'No echo stands out from the noise' : none}</td></tr>`; }
+        if (tb.__k !== key) { tb.__k = key; const rows = (L ? L.echoes : []).map((e) => `<tr><td>${Fmt.m(e.range)}</td><td>${(e.tof * 1000).toFixed(2)} ms</td><td>${e.db.toFixed(0)} dB</td></tr>`);
+          if (!rows.length) rows.push(`<tr><td colspan="3">${L ? 'No echo stands out from the noise' : none}</td></tr>`);
+          while (rows.length < 6) rows.push('<tr><td colspan="3">&nbsp;</td></tr>'); // fixed height, so the graphs below never jump under a finger
+          tb.innerHTML = rows.join(''); }
       }
       if (on('spectrogram')) { const b = this.bandOnly; this.heat('spectrogram', b ? this.specBand : this.spec, L ? null : none, b ? this.bandLo / 1000 || 16.5 : 0, b ? this.bandHi / 1000 || 21.5 : i ? i.fs / 2000 : 24, ' k'); }
       if (on('map')) this.mapBox = this.heat('map', this.echoMap ? this.eMap : this.mMap, this.mMap && this.mMap.n ? null : none, 0, i ? i.maxRange : 5, ' m', true);
