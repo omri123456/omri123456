@@ -427,7 +427,8 @@
         t: (this.frames - 1) / this.frameRate,
         snrDb, signalOk: this.signalOk, lag0: l0, relocked,
         mag, motion,
-        target: this.target ? { range: this.target.range, strength: this.target.strength } : null,
+        target: this.target ? { range: this.target.range, strength: this.target.strength,
+          held: this.targetHold < Math.round(1.5 * this.frameRate) } : null,
         breath: breathUpdated ? this.breath : null,
       };
     }
