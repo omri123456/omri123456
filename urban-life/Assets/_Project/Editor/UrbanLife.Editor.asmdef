@@ -1,0 +1,6 @@
+{
+    "name": "UrbanLife.Editor",
+    "rootNamespace": "UrbanLife.EditorTools",
+    "references": ["UrbanLife.Simulation", "UrbanLife.Runtime", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime", "UnityEngine.UI"],
+    "includePlatforms": ["Editor"]
+}

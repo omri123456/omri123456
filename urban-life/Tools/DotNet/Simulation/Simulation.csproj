@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the engine-free half of the game exactly as Unity does (C# 9, .NET Standard 2.1) -->
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework><LangVersion>9</LangVersion><AssemblyName>UrbanLife.Simulation</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems><NoWarn>CS0219</NoWarn></PropertyGroup>
+  <ItemGroup><Compile Include="../../../Assets/_Project/Scripts/Simulation/**/*.cs" /></ItemGroup>
+</Project>

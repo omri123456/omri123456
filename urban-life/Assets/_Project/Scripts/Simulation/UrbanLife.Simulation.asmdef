@@ -1,0 +1,7 @@
+{
+    "name": "UrbanLife.Simulation",
+    "rootNamespace": "UrbanLife.Simulation",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}
