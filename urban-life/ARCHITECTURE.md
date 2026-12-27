@@ -29,6 +29,14 @@ Frame order: `PlayerInputReader` (-90) → `PlayerController` (-50) → everythi
 - **Quality.** `QualitySpec.For(tier)` is one table. Setup writes it into four URP assets and quality levels. `QualityService` picks one from the device and steps down if frames stay slow.
 - **Data.** `GameConfig` (ScriptableObject) holds asset references and tuning. `SettingsStore` saves player preferences as JSON.
 
+## Browser preview (`Tools/Web`)
+
+- `Engine` wraps the simulation for WebAssembly and adds a small collision world (`WebWorld`). It writes one float buffer per frame.
+- `Export`, `export_models.py`, `export_textures.py` and `pack.py` turn the city and art into compact files.
+- `site` holds the page: `main.js` (frame loop, quality), `world.js` (scene), `input.js` (touch, mouse, keys), `assets.js` (loading).
+
+Collision sizes in `WebWorld` repeat those in `ChunkStreamer`; change both together.
+
 ## Art pipeline
 
 `Tools/ArtPipeline` creates all art with Python and Blender's `bpy` module: characters, vehicles, textures, icons and footsteps. Import settings follow from file names (`ArtImport`), and materials are built by `MaterialFactory`.

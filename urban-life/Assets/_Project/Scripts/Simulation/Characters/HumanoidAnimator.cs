@@ -223,7 +223,7 @@ namespace UrbanLife.Simulation
                 float abduct = Lerp(9, 13, run * move) + air * 30 + crouch * 8;
                 float elbow = Lerp(14, Lerp(24 + 12 * MathF.Max(0, swing), 88 + 14 * swing, run), move) + air * 34 + crouch * 40;
                 shoulder += (crouch * 26 + air * 12) * Deg;
-                if (sit > .001f) { shoulder = Lerp(shoulder, 30 * Deg, sit); elbow = Lerp(elbow, 62, sit); abduct = Lerp(abduct, 9, sit); }
+                if (sit > .001f) { shoulder = Lerp(shoulder, 21 * Deg, sit); elbow = Lerp(elbow, 47, sit); abduct = Lerp(abduct, 9, sit); }
                 var down = Vector3.Transform(new Vector3(0, -1, 0), Mul(AxisZ(outward * abduct * Deg), AxisX(-shoulder)));
                 var down2 = Vector3.Transform(down, chest);
                 var bendAxisPole = Vector3.Transform(Vector3.Transform(Vector3.UnitZ, AxisX(-shoulder)), chest);

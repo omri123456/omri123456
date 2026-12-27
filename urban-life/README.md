@@ -43,6 +43,17 @@ Commit the `.meta` files and generated assets that Unity creates on first import
 
 Settings hold look sensitivity, button opacity, left-handed layout, inverted look, graphics preset, frame-rate display and moving the buttons.
 
+## Browser preview
+
+A first playable version runs in a browser. It uses the same C# simulation, compiled to WebAssembly, and the same art, drawn with three.js. It is a preview; the phone app is still the Unity project.
+
+```
+npm pack three@0.180.0 && tar xzf three-0.180.0.tgz          # gives package/build
+UL_BLEND_DIR=<blends> python Tools/ArtPipeline/build_vehicles.py ...   # and build_characters.py, once
+Tools/Web/build.sh <output> package/build <blends>           # needs: dotnet workload install wasm-tools
+python Tools/Web/serve.py <output>                           # http://127.0.0.1:8123
+```
+
 ## Without Unity
 
 ```

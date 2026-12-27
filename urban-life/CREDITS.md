@@ -9,5 +9,6 @@
 | Vehicles | This project (`build_vehicles.py`); no real makes or badges | Project's own |
 | Textures, icons, footsteps | This project (`build_textures.py`, `build_ui_audio.py`) | Project's own |
 | Lettering drawn into the sign texture | Fonts installed with the build machine; the font files are not included | See each font |
+| three.js, browser preview only | [three.js](https://threejs.org) authors | MIT |
 
 The MakeHuman files came through the `assets` folder of the `ara3d-data` package, whose licence file states the CC0 release above. Its motion-capture files were not used. Shop, bank and street names are invented.

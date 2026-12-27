@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Urban Life</title>
+<meta name="claude:search" content="Playable 3D open-world city game in the browser. Walk, run, jump, crouch and sit on benches in a sunny Los Angeles style district with palms, traffic lights, parked cars and pedestrians. Third-person and first-person camera, touch controls for phones, keyboard and mouse on a computer. Hebrew interface.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div id="look"></div>
+  <div id="move"><div id="ring"><div id="knob"></div></div></div>
+  <div id="stamina"><i></i></div>
+  <output id="stats" dir="ltr"></output>
+  <button id="open" class="round" aria-label="הגדרות"></button>
+  <div id="pad">
+    <button id="jump" class="round" aria-label="קפיצה"></button>
+    <button id="sprint" class="round" aria-label="ריצה"></button>
+    <button id="crouch" class="round" aria-label="כריעה"></button>
+    <button id="use" class="round" aria-label="שימוש"><b></b></button>
+    <button id="view1" class="round" aria-label="גוף ראשון או שלישי"></button>
+    <button id="shoulder" class="round" aria-label="החלפת כתף"></button>
+  </div>
+  <p id="keys"></p>
+</div>
+
+<section id="sheet" hidden role="dialog" aria-label="הגדרות">
+  <h2>הגדרות</h2>
+  <label>רגישות מבט <input id="sens" type="range" min=".3" max="2.5" step=".1"></label>
+  <label>שקיפות כפתורים <input id="alpha" type="range" min=".25" max="1" step=".05"></label>
+  <fieldset><legend>איכות גרפית</legend>
+    <label><input type="radio" name="q" value="auto">אוטומטי</label><label><input type="radio" name="q" value="0">נמוכה</label><label><input type="radio" name="q" value="1">בינונית</label><label><input type="radio" name="q" value="2">גבוהה</label>
+  </fieldset>
+  <label class="check"><input id="left" type="checkbox">מצב שמאליים</label>
+  <label class="check"><input id="invert" type="checkbox">היפוך מבט אנכי</label>
+  <label class="check"><input id="fps" type="checkbox">הצגת קצב פריימים</label>
+  <button id="close">חזרה למשחק</button>
+</section>
+
+<main id="cover">
+  <div>
+    <h1 dir="ltr">Urban Life</h1>
+    <p id="status">טוען את העיר…</p>
+    <div id="bar"><i></i></div>
+    <button id="play" hidden>כניסה לעיר</button>
+    <p id="help"></p>
+  </div>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

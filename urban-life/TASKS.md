@@ -8,6 +8,10 @@
 - [x] Player motor, camera rig, signals, pedestrian crowd, quality table and frame governor
 - [x] 8 characters and 3 vehicles, each with 3 LODs; 90 texture files
 
+### Browser preview, tested in headless Chromium
+- [x] Walk, sprint, jump, crouch, walls, first and third person, sitting, touch stick and look
+- [ ] Measure frame rate on real phones and computers (only software rendering was available for tests)
+
 ### Written, type-checked only, never run in Unity
 - [ ] Project setup command: URP assets, quality levels, materials, prefabs, scenes
 - [ ] Block streaming, signal lamps, reflections

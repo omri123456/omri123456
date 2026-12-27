@@ -17,3 +17,5 @@
 Tools/DotNet/**/bin/
 Tools/DotNet/**/obj/
 __pycache__/
+Tools/Web/**/bin/
+Tools/Web/**/obj/
