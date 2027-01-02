@@ -50,6 +50,14 @@
     return -80;
   }
 
+  // Exact spectrum of one chirp period, no window: every sweep frequency counts the
+  // same. For the phone check. (A window would favour whatever plays mid-block.)
+  function flatDb(block) {
+    const n = block.length, re = Float64Array.from(block), im = new Float64Array(n), out = new Float32Array(n / 2 + 1); D.getFFT(n).transform(re, im, false);
+    for (let k = 0; k <= n / 2; k++) out[k] = 20 * Math.log10((2 * Math.hypot(re[k], im[k])) / n + 1e-9);
+    return out;
+  }
+
   // Peaks of the echo profile (level relative to the direct path).
   function findEchoes(mag, binRange, minRange, snrDb, max, resolution) {
     const res = resolution || 0.08575, out = [];
@@ -76,13 +84,13 @@
     return {
       raw: rotate(block, start),
       filtered: rotate(bandpass(block, o.fs, o.f0, o.f1), start),
-      spectrum: spectrumDb(block),
+      spectrum: spectrumDb(block), flat: flatDb(block),
       echoes: frame.signalOk ? findEchoes(frame.mag, proc.binRange, o.minRange, frame.snrDb, 6, proc.rangeResolution) : [],
       preMs: PRE_S * 1000,
     };
   }
 
-  const api = { analyze, bandpass, spectrumDb, findEchoes, rotate };
+  const api = { analyze, bandpass, spectrumDb, flatDb, findEchoes, rotate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SonarLab = api;
 })(typeof self !== 'undefined' ? self : this);

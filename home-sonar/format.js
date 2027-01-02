@@ -5,6 +5,8 @@
   const HEAD = { closer: 'Moving closer', away: 'Moving away' };
   const Fmt = {
     m,
+    // A target right at the phone is closer than the sonar can measure: say so, never a number.
+    dist: (T) => (T.near ? 'Under 0.4 m' : m(T.range)),
     // tone: 'info' | 'good' | 'warn' | 'bad' | 'off'
     status(s) {
       const T = s.target;
@@ -14,8 +16,9 @@
         case 'acquiring': return ['Acquiring signal', 'Learning the room', 'info'];
         case 'scanning': return ['Scanning', 'No one detected', 'info'];
         case 'detecting': return ['Contact', 'Confirming target', 'warn'];
-        case 'locked': return ['Target locked', Fmt.motion(s), 'good', T];
-        case 'lost': return ['Signal lost', s.last ? `Last seen at ${m(s.last.range)}` : 'Target gone', 'bad'];
+        case 'phone': return ['Phone is moving', 'Put it down to measure', 'warn'];
+        case 'locked': if (T.motion === 'machine') return ['Steady motion', 'May be a fan or a machine', 'warn', T]; return ['Target locked', Fmt.motion(s), 'good', T];
+        case 'lost': return ['Signal lost', s.last ? `Last seen ${s.last.near ? 'right by the phone' : 'at ' + m(s.last.range)}` : 'Target gone', 'bad'];
         case 'nosignal': return ['No sonar signal', 'Uncover the bottom speaker or raise the volume', 'bad'];
         case 'stalled': return ['Microphone stalled', 'No audio is arriving. Stop, then start again', 'bad'];
       }
@@ -25,7 +28,11 @@
       const T = s.target;
       if (!T) return '—';
       if (T.state === 'breathing') return `Still, breathing ${s.breath ? s.breath.rate.toFixed(0) : '—'}/min`;
-      if (T.state === 'still') return 'Present, holding still';
+      if (T.motion === 'machine') return 'Constant motion in one place';
+      if (T.near) return 'Too close to measure';
+      if (s.movers > 1) return `Movement at ${s.movers} distances`;
+      if (T.state === 'still') return 'Nearly still';
+      if (!T.heading && T.motion === 'inplace') return 'Moving on the spot';
       return T.heading ? `${HEAD[T.heading]} · ${Math.abs(T.speed).toFixed(1)} m/s` : 'Moving';
     },
     signal(s) {

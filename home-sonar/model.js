@@ -40,6 +40,9 @@
     return kept.length;
   }
 
+  // Echoes from closer than minRange pile up at the first measured bin (see tracker.js nearLimit).
+  const isNear = (r, info) => r <= info.minRange + 0.1;
+
   class SensorModel {
     constructor(median) { this.median = median; this.subs = new Set(); this.reset('idle'); }
     subscribe(fn) { this.subs.add(fn); return () => this.subs.delete(fn); }
@@ -51,7 +54,7 @@
         run, status: run === 'idle' ? 'idle' : run === 'starting' ? 'starting' : 'acquiring',
         t: 0, frames: 0, startedAt: now || 0, info: this.s && run !== 'idle' ? this.s.info : null,
         signal: { snrDb: null, ok: false, grade: 'none', level: 0 },
-        target: null, last: null, breath: null, activity: null, movers: null,
+        target: null, others: [], last: null, breath: null, activity: null, movers: null,
         latencyMs: null, stats: null, lockedAt: null, lostAt: null,
       };
       this.hist = { t: [], range: [], snr: [], activity: [], breath: [], conf: [] };
@@ -69,7 +72,9 @@
     }
     setInfo(info) { this.s.info = info; this.power = new Float32Array(info.nBins); this.notify('info'); }
 
-    pushFrame(f, stats, now, latencyMs) {
+    pushFrame(f, stats, now, latencyMs, phoneMoving) {
+      phoneMoving = !!(phoneMoving || f.shaking);
+      if (phoneMoving) f = Object.assign({}, f, { target: null, tracks: [], breath: null });
       const s = this.s, before = s.status;
       if (s.run === 'idle' || !s.info || !this.power) return;
       this.lastFrameAt = now;
@@ -101,11 +106,13 @@
       const fresh = !!(f.target && !f.target.held);
       this.steady += 0.12 * ((fresh ? 1 : 0) - this.steady);
       this.hits = fresh ? this.hits + 1 : f.target ? this.hits : 0;
+      if (f.target && f.target.id !== this.trailId) { this.trailId = f.target.id; this.trail = []; } // another person: no speed across the two
       if (f.target) this.trail.push({ t: f.t, r: f.target.range });
       while (this.trail.length && f.t - this.trail[0].t > 4) this.trail.shift();
 
       const wasLocked = s.status === 'locked';
-      if (!s.signal.ok) {
+      if (phoneMoving && s.signal.ok) { if (wasLocked) this.markLost(f.t); s.target = null; s.breath = null; this.breathAt = -99; s.status = 'phone'; this.hits = 0; }
+      else if (!s.signal.ok) {
         if (wasLocked) this.markLost(f.t);
         s.target = null; s.status = 'nosignal'; this.hits = 0;
       } else if (f.target || s.breath) {
@@ -114,7 +121,7 @@
           if (!wasLocked) { s.lockedAt = f.t; this.openEvent(f.t); }
           s.status = 'locked';
         } else s.status = 'detecting';
-        s.last = { range: s.target.range, t: f.t };
+        s.last = { range: s.target.range, near: s.target.near, t: f.t };
       } else {
         s.target = null;
         if (wasLocked) { this.markLost(f.t); s.status = 'lost'; }
@@ -124,15 +131,16 @@
 
       // movers, steadied over about a second
       if (s.signal.ok && f.target && s.target.state === 'moving') {
-        this.counts.push(countMovers(p, s.info.binRange, s.info.minRange, this.median));
+        this.counts.push(f.tracks ? f.tracks.filter((k) => k.age > 1 && k.motion !== 'machine').length : countMovers(p, s.info.binRange, s.info.minRange, this.median));
         if (this.counts.length > 24) this.counts.shift();
         s.movers = Math.max(1, Math.round(this.median(this.counts)));
-      } else { this.counts = []; s.movers = s.target ? 1 : null; }
+        s.others = f.tracks ? f.tracks.filter((k) => k.age > 1).map((k) => Object.assign({}, k, { near: isNear(k.range, s.info) })) : [];
+      } else { this.counts = []; s.others = []; s.movers = s.target ? 1 : null; }
 
       if (this.open && s.target) {
-        const e = this.open; e.end = f.t;
+        const e = this.open; e.end = f.t; e.near = s.target.near && (e.near || e.near == null);
         e.min = Math.min(e.min, s.target.range); e.max = Math.max(e.max, s.target.range);
-        e.conf = Math.max(e.conf, s.target.conf); e.state = s.target.state;
+        e.conf = Math.max(e.conf, s.target.conf); e.state = s.target.state; e.motion = s.target.motion;
         if (s.breath) e.breath = s.breath.rate;
       }
       if (f.t - this.lastHist >= C.HIST_DT - 1e-3) this.sample(f.t);
@@ -144,7 +152,8 @@
       const T = f.target, b = s.breath;
       const recent = this.trail.filter((p) => f.t - p.t <= 3), rs = recent.map((p) => p.r);
       const span = rs.length ? Math.max(...rs) - Math.min(...rs) : 0;
-      const settled = recent.length > 2 * s.info.frameRate && span < 0.15;
+      // Classes from tracker.js when present; otherwise the plain 15 cm rule.
+      const settled = T && T.motion ? T.motion === 'still' : recent.length > 2 * s.info.frameRate && span < 0.15;
       const breathing = !!b && (!T || (settled && Math.abs(T.range - b.range) < 0.4));
       const state = breathing ? 'breathing' : settled ? 'still' : 'moving';
       // speed along the line to the phone, from the last 0.8 s of tracked range
@@ -152,8 +161,9 @@
       const old = this.trail.find((p) => f.t - p.t <= 0.8);
       if (T && old && f.t - old.t > 0.4) speed = (T.range - old.r) / (f.t - old.t);
       return {
+        near: !!T && !breathing && isNear(T.range, s.info), // closer than can be measured: no number
         range: T && !breathing ? T.range : b ? b.range : T.range,
-        state, held: !!(T && T.held),
+        state, held: !!(T && T.held), motion: breathing ? 'still' : T && T.motion ? T.motion : state === 'moving' ? 'inplace' : 'still',
         speed: state === 'moving' ? speed : 0,
         heading: state !== 'moving' || Math.abs(speed) < 0.12 ? null : speed < 0 ? 'closer' : 'away',
         strength: T ? T.strength : null,
@@ -186,7 +196,7 @@
     sample(t) {
       const h = this.hist, s = this.s;
       this.lastHist = t;
-      h.t.push(t); h.range.push(s.target && s.status === 'locked' ? s.target.range : NaN);
+      h.t.push(t); h.range.push(s.target && s.status === 'locked' && !s.target.near ? s.target.range : NaN);
       h.snr.push(s.signal.snrDb); h.activity.push(s.activity == null ? NaN : s.activity);
       h.breath.push(s.breath ? s.breath.rate : NaN); h.conf.push(s.target ? s.target.conf : NaN);
       if (h.t.length > C.HIST_MAX) for (const k in h) h[k].splice(0, 240);

@@ -84,10 +84,15 @@
       for (const p of this.m.trail) { const age = s.t - p.t; if (age > 0.25 && Math.round(p.t * 6) !== this.lastTrail) { this.lastTrail = Math.round(p.t * 6); g.strokeStyle = Anim.rgba(col, 0.16 * (1 - age / 4)); g.lineWidth = 1.5; g.beginPath(); g.arc(c, c, this.px(p.r), 0, 7); g.stroke(); } }
       g.strokeStyle = Anim.rgba(col, 0.14 + 0.2 * conf); g.lineWidth = Math.max(5, this.px(0.17)); g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke();
       g.strokeStyle = Anim.rgba(col, 0.9); g.lineWidth = 1.5; g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke();
+      // other movements: thinner rings, no figure
+      g.font = '600 12px -apple-system, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const o of s.others || []) { if (!s.target || Math.abs(o.range - s.target.range) < 0.4) continue; const q = this.px(o.range); g.strokeStyle = Anim.rgba(T.blue, 0.9); g.lineWidth = 1.5; g.setLineDash([5, 5]); g.beginPath(); g.arc(c, c, q, 0, 7); g.stroke(); g.setLineDash([]); const t2 = o.near ? '<0.4 m' : o.range.toFixed(1) + ' m', x2 = c - q * 0.707, y2 = c + q * 0.707; g.fillStyle = T.well; g.fillRect(x2 - 17, y2 - 8, 34, 16); g.fillStyle = T.ink; g.fillText(t2, x2, y2); }
       // figure
       const h = Math.max(54, S_(this.S)), cy = Math.max(h / 2 + 4, y - h / 2 + 4); // feet on the measured ring
       g.shadowColor = col; g.shadowBlur = 18 * (g.getTransform ? g.getTransform().a : 1);
-      Body.draw2D(g, c, cy + h / 2, h, Anim.theme.figure || T.ink); g.shadowBlur = 0;
+      // Constant motion that looks like a machine gets a marker, not a person.
+      if (s.target && s.target.motion === 'machine') { g.strokeStyle = T.amber; g.lineWidth = 3; g.save(); g.translate(c, cy); g.rotate(Math.PI / 4); g.strokeRect(-11, -11, 22, 22); g.restore(); }
+      else Body.draw2D(g, c, cy + h / 2, h, Anim.theme.figure || T.ink); g.shadowBlur = 0;
       // breathing halo beats at the measured rate
       if (s.breath && s.target && s.target.state === 'breathing' && !Anim.reduced) {
         const u = 0.5 + 0.5 * Math.sin((t * s.breath.rate * 2 * Math.PI) / 60);
@@ -98,7 +103,7 @@
       g.strokeStyle = Anim.rgba(col, s.status === 'locked' ? e : 0.7); g.lineWidth = 2.5; g.lineCap = 'round';
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.moveTo(c + a * q * 0.72, cy + b * q - b * l); g.lineTo(c + a * q * 0.72, cy + b * q); g.lineTo(c + a * q * 0.72 - a * l, cy + b * q); g.stroke(); }
       if (this.S < 270) { g.restore(); return; } // too small for a tag; the readout has it
-      const txt = s.status === 'lost' || s.status === 'nosignal' ? 'Signal lost' : Fmt.m(s.target ? s.target.range : v.r), sub = s.target ? `${Math.round(conf * 100)}% confidence` : s.last ? 'last seen ' + Fmt.m(s.last.range) : '';
+      const txt = s.status === 'phone' ? 'Phone is moving' : s.status === 'lost' || s.status === 'nosignal' ? 'Signal lost' : s.target ? Fmt.dist(s.target) : Fmt.m(v.r), sub = s.target ? `${Math.round(conf * 100)}% confidence` : s.last ? 'last seen ' + Fmt.dist(s.last).replace('U', 'u') : '';
       g.font = '700 15px -apple-system, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
       const w1 = g.measureText(txt).width; g.font = '12px -apple-system, system-ui, sans-serif'; const w = Math.max(w1, g.measureText(sub).width) + 18, x = Math.min(c + q * 0.72 + 9, this.S - w - 2), ty = Math.max(24, cy);
       g.fillStyle = Anim.rgba(T.bg, 0.82); g.strokeStyle = Anim.rgba(col, 0.6); g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(x, ty - 21, w, 42, 10) : g.rect(x, ty - 21, w, 42); g.fill(); g.stroke();
@@ -108,7 +113,7 @@
     hud(s) {
       const u = this.ui, [a, b, tone] = Fmt.status(s);
       Fmt.set(u.title, a); Fmt.set(u.sub, b); Fmt.tone(u.hud, tone);
-      Fmt.set(u.dist, s.target ? s.target.range.toFixed(2) : '—');
+      Fmt.set(u.dist, s.target ? (s.target.near ? '<0.4' : s.target.range.toFixed(2)) : '—');
       Fmt.stat(u.sig, Fmt.signal(s)); Fmt.stat(u.conf, Fmt.conf(s)); Fmt.stat(u.breath, Fmt.breath(s));
     }
   }
