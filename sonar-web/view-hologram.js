@@ -157,7 +157,7 @@
       const bottom = this.h - this.inset + 6;
       this.marks.forEach((el, i) => { const m = i + 1, p = this.project(vp, Math.sin(0.62) * m, 0, -Math.cos(0.62) * m), ok = p && p[0] > 16 && p[0] < this.w - 16 && p[1] < bottom - 12 && p[1] > 60; el.style.opacity = ok ? 0.85 : 0; if (ok) el.style.transform = `translate(-50%,-50%) translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`; });
       const T = this.ui.tag, p = al > 0.02 && this.project(vp, 0, 1.86, -r); T.style.opacity = p ? Math.min(1, al * 1.3) : 0;
-      if (p) { const side = p[1] < 74 ? 112 : 0, x = Math.max(74, Math.min(this.w - 74, p[0] - side)), y = Math.max(76, p[1] + side * 0.4); T.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; Fmt.set(this.ui.dist, s.target ? Fmt.m(s.target.range) : 'Signal lost'); Fmt.set(this.ui.sub, s.target ? `${Math.round(s.target.conf * 100)}% confidence` : s.last ? 'last seen ' + Fmt.m(s.last.range) : ''); }
+      if (p) { const side = p[1] < 74 ? 112 : 0, x = Math.max(74, Math.min(this.w - 74, p[0] - side)), y = Math.max(76, p[1] + side * 0.4); T.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; Fmt.set(this.ui.dist, s.target ? Fmt.dist(s.target) : s.status === 'phone' ? 'Phone is moving' : 'Signal lost'); Fmt.set(this.ui.sub, s.target ? `${Math.round(s.target.conf * 100)}% confidence` : s.last ? 'last seen ' + Fmt.dist(s.last).replace('U', 'u') : ''); }
     }
     hud(s) { const u = this.ui, [a, b, tone] = Fmt.status(s); Fmt.set(u.title, a); Fmt.set(u.line, b); Fmt.tone(u.hud, tone); Fmt.stat(u.sig, Fmt.signal(s)); Fmt.stat(u.conf, Fmt.conf(s)); }
   }

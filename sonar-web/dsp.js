@@ -321,8 +321,12 @@
       // Learning from it would leave false echoes in the background for seconds.
       // A lasting rise in noise is accepted after 6 blocks.
       const dip = this.snrAvg == null ? 0 : this.snrAvg - snrDb;
-      this.noisy = this.o.noiseGate && !relocked && dip > this.o.noiseGate && (this.noisy || 0) < 6 ? (this.noisy || 0) + 1 : 0;
-      if (!this.noisy) this.snrAvg = this.snrAvg == null || relocked ? snrDb : this.snrAvg + 0.1 * (snrDb - this.snrAvg);
+      // People also stir echoes from beyond maxRange, where the noise is measured, so
+      // the SNR of a busy room swings all the time: the bar follows the usual swing.
+      const bar = Math.max(this.o.noiseGate, 3.5 * (this.swing || 0)), was = this.noisy || 0;
+      this.noisy = this.o.noiseGate && !relocked && dip > bar && was < 6 ? was + 1 : 0;
+      if (!relocked) this.swing = (this.swing || 0) + 0.08 * (Math.min(4, Math.abs(dip)) - (this.swing || 0));
+      if (!this.noisy) this.snrAvg = this.snrAvg == null || relocked || was >= 6 ? snrDb : this.snrAvg + 0.1 * (snrDb - this.snrAvg);
 
       // --- range profile: baseband, binned, normalised by direct path ---
       const nb = this.nBins, D = this.D;

@@ -57,4 +57,11 @@ Object.assign(S, {
   cStill(s) { const c = 1.0 + 0.2 * (s % 5), r = (t) => c, a = 0.003 + 0.001 * (s % 3); return { noise: 0.004, truth: [r], refl: [0, 0.08, 0.15].map((d, i) => ({ range: (t) => c + d + a * Math.sin(TAU * (0.2 + 0.02 * (s % 4)) * t), gain: 0.03 / Math.max(0.7, c) * [1, 0.5, 0.3][i] })), label: () => 'still' }; },
   cMachine(s) { return { noise: 0.004, truth: [() => 1.4 + 0.3 * (s % 5)], refl: fan(1.4 + 0.3 * (s % 5), 0.012 + 0.003 * (s % 3)), label: (t) => (t > 15 ? 'machine' : null) }; },
 });
-module.exports = { run, names, classes: ['cWalk', 'cInplace', 'cStill', 'cMachine'], person, fan, seg, S };
+// First report from a real phone: held in the hand, and several people around it.
+// A held phone moves against the whole room, so every distance changes together.
+const held = (refl, k, s) => { const h = (t) => k * (0.010 * Math.sin(TAU * 0.45 * t + s) + 0.004 * Math.sin(TAU * 1.7 * t + 2 * s) + 0.0006 * Math.sin(TAU * 8.5 * t)); return refl.map((r, i) => ({ range: (t) => (typeof r.range === 'function' ? r.range(t) : r.range) + h(t) * (i % 2 ? 1 : 0.6), gain: r.gain })); };
+const gesture = (c, s) => (t) => c + 0.05 * Math.sin(TAU * 0.33 * t + s) + 0.03 * Math.sin(TAU * 0.9 * t + 2 * s);
+// A person plus the later echoes their movement stirs off the walls.
+const stir = (r, g, s, level) => { const q = D.mulberry32(s * 13 + 5), c = r(0); return Array.from({ length: 14 }, () => { const d = 0.35 + 3.8 * q(), a = 0.4 + 1.2 * q(); return { range: (t) => c + d + a * (r(t) - c), gain: level * g * Math.exp(-d / 2.2) * (0.6 + 0.8 * q()) }; }); };
+const group = (at, s, level, from = 0) => at.flatMap((c, i) => { const r = gesture(c, s + i * 1.7); return [...person(r, 0.03, s * 10 + i), ...stir(r, 0.03, s * 10 + i, level)]; }).map((p) => ({ range: p.range, gain: (t) => (t < from ? 0 : typeof p.gain === 'function' ? p.gain(t) : p.gain) }));
+module.exports = { held, gesture, group, run, names, classes: ['cWalk', 'cInplace', 'cStill', 'cMachine'], person, fan, seg, S };

@@ -5,7 +5,7 @@
  */
 (function (root) {
   'use strict';
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), m = (v) => v.toFixed(2) + ' m', db = (v) => v.toFixed(0) + ' dB', pc = (v) => Math.round(v * 100) + '%';
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), m = (v) => v.toFixed(2) + ' m', at = (T) => (T.near ? 'under 0.4 m' : m(T.range)), db = (v) => v.toFixed(0) + ' dB', pc = (v) => Math.round(v * 100) + '%';
   // basis: 'measured' = read directly from the signal; 'estimate' = an interpretation that can be wrong
   class InsightEngine {
     constructor() { this.reset(); }
@@ -38,14 +38,14 @@
 
       // ---- what is out there. Never claims a person, only what was sensed.
       if (T && s.status === 'locked') {
-        const ev = [['Distance', m(T.range)], ['Echo over noise', T.strength ? '×' + T.strength.toFixed(0) : 'from breathing'], sigEv], c = T.conf * reliab;
-        if (T.motion === 'machine') add('machine', { about: 'target', tone: 'warn', basis: 'estimate', conf: 0.6 * reliab, title: 'Constant motion in one place', text: `Something at ${m(T.range)} has moved without pause for over 12 seconds. It may be a fan or another machine.`, ev, action: 'room' });
+        const ev = [['Distance', at(T)], ['Echo over noise', T.strength ? '×' + T.strength.toFixed(0) : 'from breathing'], sigEv], c = T.conf * reliab;
+        if (T.motion === 'machine') add('machine', { about: 'target', tone: 'warn', basis: 'estimate', conf: 0.6 * reliab, title: 'Constant motion in one place', text: `Something at ${at(T)} has moved without pause for over 12 seconds. It may be a fan or another machine.`, ev, action: 'room' });
         else if (s.breath && T.state === 'breathing') add('breath', { about: 'target', tone: 'good', basis: 'estimate', conf: clamp(s.breath.quality / 0.6, 0, 1) * reliab, title: 'A steady rhythm that may be breathing', text: `A movement repeats ${s.breath.rate.toFixed(0)} times a minute at ${m(s.breath.range)}. Breathing fits, but a swaying object can look the same.`, ev: [['Rate', s.breath.rate.toFixed(1) + ' per min'], ['Regularity', pc(s.breath.quality)], sigEv] });
-        else if (T.motion === 'still' || T.state === 'still') add('still', { about: 'target', tone: 'info', basis: 'estimate', conf: 0.8 * c, title: 'Something is there and nearly still', text: `Only tiny movements at ${m(T.range)}. That fits a person sitting quietly.`, ev });
-        else add('motion', { about: 'target', tone: 'good', basis: 'measured', conf: c, title: 'Movement detected', text: `Something is moving ${m(T.range)} from the phone${T.heading === 'closer' ? ', coming closer' : T.heading === 'away' ? ', moving away' : ''}.`, ev });
+        else if (T.motion === 'still' || T.state === 'still') add('still', { about: 'target', tone: 'info', basis: 'estimate', conf: 0.8 * c, title: 'Something is there and nearly still', text: `Only tiny movements at ${at(T)}. That fits a person sitting quietly.`, ev });
+        else add('motion', { about: 'target', tone: 'good', basis: 'measured', conf: c, title: 'Movement detected', text: `Something is moving ${at(T)} from the phone${T.heading === 'closer' ? ', coming closer' : T.heading === 'away' ? ', moving away' : ''}.`, ev });
         const w = this.r; if (w.length > 20) { const d = w[w.length - 1][1] - w[0][1]; if (Math.abs(d) > 0.5) add('range', { tone: 'info', basis: 'measured', conf: c, title: d < 0 ? 'The distance got shorter' : 'The distance grew', text: `It changed by ${m(Math.abs(d))} in ${(t - w[0][0]).toFixed(0)} seconds.`, ev: [['From', m(w[0][1])], ['To', m(w[w.length - 1][1])]] }); }
         if (s.movers > 1) add('many', { tone: 'info', basis: 'estimate', conf: 0.55 * reliab, title: `${s.movers} separate movements`, text: 'They are at different distances. One may be a reflection of the other.', ev: s.others.map((o, i) => [`Movement ${i + 1}`, m(o.range)]) });
-      } else if (s.status === 'lost') add('lost', { about: 'target', tone: 'warn', basis: 'measured', conf: 0.9 * reliab, title: 'The target disappeared', text: 'It left, or it became too still to sense.', ev: [['Last distance', s.last ? m(s.last.range) : 'unknown'], sigEv] });
+      } else if (s.status === 'lost') add('lost', { about: 'target', tone: 'warn', basis: 'measured', conf: 0.9 * reliab, title: 'The target disappeared', text: 'It left, or it became too still to sense.', ev: [['Last distance', s.last ? at(s.last) : 'unknown'], sigEv] });
       else if (s.status === 'scanning' && t > 5) add('quiet', { about: 'target', tone: 'info', basis: 'measured', conf: 0.7 * reliab, title: 'No movement sensed', text: 'This doesn’t prove the room is empty: someone sitting very still can be missed.', ev: [sigEv, ['Motion', s.activity == null ? 'none' : s.activity.toFixed(0) + ' dB over noise']] });
       return this.commit(on, t);
     }

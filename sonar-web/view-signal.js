@@ -72,9 +72,9 @@
       this.clearSpec(); if (this.mMap) { this.mMap.clear(); this.eMap.clear(); }
       this.dirty = true;
     }
-    enter() { App.lab('view', true); this.clearSpec(); this.env = { lo: [], hi: [] }; this.dirty = true; }
+    enter() { this.e.setLab(true); this.clearSpec(); this.env = { lo: [], hi: [] }; this.dirty = true; }
     clearSpec() { if (this.spec) { this.spec.clear(); this.specBand.clear(); } }
-    leave() { App.lab('view', false); }
+    leave() { this.e.setLab(false); }
     resize() { this.dirty = true; Anim.wake(); }
 
     // Every frame, in any mode: keep the range map continuous (one column each).
@@ -147,7 +147,7 @@
     }
     strip(s) {
       const el = this.stats.children, st = s.stats, i = s.info, live = s.run !== 'idle', T = s.target;
-      const v = [[s.signal.snrDb != null ? s.signal.snrDb.toFixed(0) + ' dB' : '—'], [live && i ? i.fs / 1000 + ' kHz' : '—'], [T ? ((2 * T.range) / 343 * 1000).toFixed(2) + ' ms' : '—'], [s.latencyMs != null ? s.latencyMs.toFixed(0) + ' ms' : '—'], [live && st ? st.procMs.toFixed(1) + ' ms' : '—']];
+      const v = [[s.signal.snrDb != null ? s.signal.snrDb.toFixed(0) + ' dB' : '—'], [live && i ? i.fs / 1000 + ' kHz' : '—'], [T && !T.near ? ((2 * T.range) / 343 * 1000).toFixed(2) + ' ms' : '—'], [s.latencyMs != null ? s.latencyMs.toFixed(0) + ' ms' : '—'], [live && st ? st.procMs.toFixed(1) + ' ms' : '—']];
       v.forEach(([x], k) => Fmt.set(el[k].firstElementChild, x));
       const pin = this.e.lockRange, p = this.cards.map.card.querySelector('.pin'); Fmt.set(p.firstElementChild, pin == null ? 'Breathing distance: automatic' : `Breathing pinned to ${Fmt.m(pin)}`); p.lastElementChild.hidden = pin == null;
     }

@@ -28,12 +28,33 @@
       this.snr = this.snr == null ? s : this.snr + 0.1 * (s - this.snr);
       // Median of three blocks: one bang can look like an echo at one distance, but
       // only for one block. A person is there in all three.
-      const [m1, m2] = this.last.length ? this.last : [f.motion, f.motion], m0 = f.motion; this.last = [m0, m1];
+      const m0 = Float32Array.from(f.motion), [m1, m2] = this.last.length ? this.last : [m0, m0]; this.last = [m0, m1]; // a copy: the Worker hands the original to the page
       const w = 0.4 * Math.min(1, Math.pow(10, (s - this.snr) / 5)), a = new Float64Array(n - this.min); // noisier block, less weight
       for (let b = 0; b < n; b++) { p[b] += w * (mid(m0[b], m1[b], m2[b]) ** 2 - p[b]); if (b >= this.min) a[b - this.min] = Math.sqrt(p[b]); }
-      this.ch = f.change; const noise = this.noise = D.median(a) || 1e-30, cn = D.median(f.change.subarray(this.min)) || 1e-30;
-      for (let b = this.min; b < n; b++) { const fl = this.floor ? this.floor[b] : 0; z[b] = Math.sqrt(p[b]) / Math.max(noise, fl); y[b] = f.change[b] / Math.max(cn, fl); }
+      this.ch = f.change; const noise = this.noise = this.level(D.median(a) || 1e-30, s, f.relocked), cn = D.median(f.change.subarray(this.min)) || 1e-30;
+      const cm = this.common(f.still);
+      for (let b = this.min; b < n; b++) { const fl = Math.max(this.floor ? this.floor[b] : 0, cm ? this.o.shimmer * cm * f.still.avg[b] : 0); z[b] = Math.sqrt(p[b]) / Math.max(noise, fl); y[b] = f.change[b] / Math.max(cn, fl); }
       return true;
+    }
+    // A hand on the phone, or a body right at it, makes every echo shimmer by the same
+    // share, walls included. The steadiest strong echo shows how much: no echo counts
+    // as movement until it changes clearly more than that. Only when the walls agree,
+    // though: people stir the echoes near them, each by a different amount.
+    common(still) {
+      if (!still || still.at.length < 3) return 0;
+      const r = still.at.map((b) => Math.sqrt(this.p[b]) / still.avg[b]).sort((x, y) => x - y), d = Math.log((r[2] + 1e-9) / (r[0] + 1e-9));
+      this.spread = this.spread == null ? d : this.spread + 0.06 * (d - this.spread);
+      return this.spread < this.o.agree ? Math.min(1, r[0]) : 0;
+    }
+    // Several people stir echoes at every distance, and the median motion is then
+    // no longer noise: judged by it, a full room looks quieter than one person. So
+    // remember the calmest this room has been and let the level rise only so far
+    // above it. Levels are relative to the signal quality, so volume cancels out.
+    level(med, snrDb, relocked) {
+      const sys = Math.pow(10, -snrDb / 20), q = med / sys;
+      if (!this.o.rise || this.frames < this.fr) return med;
+      this.quiet = this.quiet == null || relocked ? q : q < this.quiet ? this.quiet + 0.2 * (q - this.quiet) : this.quiet * (1 + 1 / (60 * this.fr));
+      return Math.max(Math.min(med, this.o.rise * this.quiet * sys), med / 3);
     }
     // Is anything at this range changing right now? What someone leaves behind in
     // the learned background is strong but frozen; a person never is for long.
@@ -57,7 +78,14 @@
         const q = m[m.length - 1];
         if (q && this.R[k.a] - this.R[q.b] < gap) { q.b = k.b; q.w += k.w; q.s += k.s; if (k.peak > q.peak) { q.peak = k.peak; q.at = k.at; } } else m.push(Object.assign({}, k));
       }
-      return m.filter((k) => k.peak > hi).map((k) => ({ range: this.refine(k.at), centre: k.s / k.w, width: this.R[k.b] - this.R[k.a], strength: k.peak }));
+      // In a crowd one run can span metres: take its separate peaks instead.
+      const parts = m.flatMap((k) => {
+        if (this.R[k.b] - this.R[k.a] < this.o.split) return [k];
+        const w = Math.round(0.25 / this.dr), at = [];
+        for (let b = k.a; b <= k.b; b++) { if (z[b] < 0.4 * k.peak) continue; let top = true; for (let j = Math.max(k.a, b - w); top && j <= Math.min(k.b, b + w); j++) if (z[j] > z[b] || (z[j] === z[b] && j < b)) top = false; if (top) at.push(b); }
+        return at.map((b) => { const q = { a: Math.max(k.a, b - w), b: Math.min(k.b, b + w), at: b, peak: z[b], w: 0, s: 0 }; for (let j = q.a; j <= q.b; j++) { q.w += z[j] ** 2; q.s += z[j] ** 2 * this.R[j]; } return q; });
+      });
+      return parts.filter((k) => k.peak > hi).map((k) => ({ range: this.refine(k.at), centre: k.s / k.w, width: this.R[k.b] - this.R[k.a], strength: k.peak }));
     }
     refine(b) {
       let r = this.R[b];
@@ -70,7 +98,7 @@
   // Clusters → constant-velocity Kalman tracks, confirmed by M hits in N frames.
   class ClusterTracker {
     constructor(info, opts) {
-      this.o = Object.assign({ hi: 3.6, lo: 2.4, keep: 2.5, merge: 0.3, gate: 0.45, m: 5, n: 8, hand: 2, coast: 1.5, lead: 0.08, ya: 0.25, live: 2.2, dead: 0.2, calm: 4, minSep: 0.5, q: 20, max: 4 }, opts);
+      this.o = Object.assign({ hi: 3.6, lo: 2.4, keep: 2.5, merge: 0.3, gate: 0.45, m: 5, n: 8, hand: 2, coast: 1.5, lead: 0.08, ya: 0.25, live: 2.2, dead: 0.2, calm: 4, minSep: 0.5, q: 20, max: 4, rise: 2.5, split: 1.5, shimmer: 1.5, agree: 0.7 }, opts);
       this.f = new Front(info, this.o); this.fr = info.frameRate; this.dt = 1 / this.fr; this.tracks = []; this.id = 0; this.info = info;
     }
     setFloor(fl) { this.f.floor = fl; }
@@ -109,7 +137,7 @@
       // two tracks on one body: keep the older
       this.tracks.sort((a, b) => b.ok - a.ok || (a.id || 1e9) - (b.id || 1e9));
       this.tracks = this.tracks.filter((T, i) => !this.tracks.slice(0, i).some((U) => U.ok && Math.abs(U.r - T.r) < 0.3));
-      return this.tracks.filter((T) => T.ok).sort((a, b) => b.y - a.y).slice(0, o.max).map((T) => ({ id: T.id, range: clamp(T.r + T.v * o.lead, 0.1, this.info.maxRange), vel: T.v, strength: T.s, width: T.w, held: T.miss > 0, age: T.age * dt, err: Math.sqrt(T.P[0]) }));
+      return this.tracks.filter((T) => T.ok).sort((a, b) => b.y - a.y).slice(0, o.max).map((T) => ({ id: T.id, range: clamp(T.r + T.v * o.lead, 0.1, this.info.maxRange), vel: T.v, strength: T.s, width: T.w, held: T.miss > 0, age: T.age * dt, live: T.y, err: Math.sqrt(T.P[0]) }));
     }
     correct(T, c) {
       const R = 0.0036 + 0.02 / (c.strength * c.strength), S = T.P[0] + R, k0 = T.P[0] / S, k1 = T.P[1] / S, e = c.range - T.r;
@@ -191,6 +219,49 @@
     return D.median(h.c.slice(-Math.round(3 * fr))) < 0.5 && D.median(h.c.slice(-Math.round(0.5 * fr))) < 0.7 ? 'still' : 'inplace';
   }
 
+  // ---------------------------------------------------------------- phone in the hand
+  // Walls and furniture stand still. When even the calmest of the strong echoes
+  // keeps changing for over a second, it is the phone that moves, and no distance
+  // means anything. People moving leave at least one strong echo calm.
+  class ShakeDetector {
+    constructor(info, opts) { this.o = Object.assign({ on: 0.35, off: 0.22, window: 1.5 }, opts); this.R = info.binRange; this.len = Math.round(this.o.window * info.frameRate); this.reset(); }
+    reset() { this.avg = null; this.at = []; this.q = []; this.on = false; this.score = 0; }
+    update(f) {
+      if (f.relocked) this.reset();
+      if (f.signalOk === false) { this.reset(); return false; }
+      if (f.noisy) return this.on;
+      const a = this.avg || (this.avg = Float32Array.from(f.mag)), n = a.length, R = this.R;
+      for (let b = 0; b < n; b++) a[b] += 0.04 * (f.mag[b] - a[b]);
+      const floor = Math.max(3 * D.median(a), 10 * Math.pow(10, -f.snrDb / 20)), pk = [], k = [];
+      for (let b = 2; b < n - 2; b++) if (R[b] > 0.45 && a[b] > floor && a[b] >= a[b - 1] && a[b] > a[b + 1] && a[b] >= a[b - 2] && a[b] > a[b + 2]) pk.push(b);
+      pk.sort((x, y) => a[y] - a[x]);
+      for (const b of pk) if (k.length < 8 && k.every((c) => Math.abs(R[c] - R[b]) > 0.25)) k.push(b);
+      this.at = k;
+      this.q.push(k.length < 3 ? 0 : Math.min(...k.map((b) => f.change[b] / a[b]))); // fewer than 3 echoes: cannot tell
+      if (this.q.length > this.len) this.q.shift();
+      this.score = this.q.length < this.len ? 0 : D.median(Float64Array.from(this.q));
+      return (this.on = this.score > (this.on ? this.o.off : this.o.on));
+    }
+  }
+
+  // Which track the figure shows. Stay with one person while they are there; move
+  // to another only if that one is far livelier for a second. Anything right at
+  // the phone has no distance, so it never hides somebody who does.
+  class Picker {
+    constructor(info) { this.hold = Math.round(info.frameRate); this.near = nearLimit(info.minRange); this.reset(); }
+    reset() { this.id = null; this.n = 0; }
+    pick(tracks) {
+      // A body right at the phone briefly lights up the walls, so then wait a second.
+      const close = tracks.some((k) => k.range <= this.near);
+      const a = tracks.filter((k) => k.motion !== 'machine' && k.range > this.near && (!close || k.age > 1 || k.id === this.id)), cur = a.find((k) => k.id === this.id);
+      if (cur) { this.n = a[0] !== cur && a[0].live > 2.5 * cur.live ? this.n + 1 : 0; if (this.n < this.hold) return cur; }
+      const t = a[0] || tracks.find((k) => k.motion !== 'machine') || tracks[0] || null;
+      this.id = t ? t.id : null; this.n = 0; return t;
+    }
+  }
+  // Echoes from closer than minRange pile up at the first bin that is measured.
+  const nearLimit = (minRange) => minRange + 0.1;
+
   // What the app runs: the winner, with classes.
   class Tracker {
     constructor(info, opts) { this.k = new ClusterTracker(info, opts); this.c = new MotionClassifier(info.frameRate); }
@@ -199,7 +270,23 @@
     update(f) { return this.c.update(this.k.update(f), (r) => this.k.f.alive(r), (r) => this.k.f.churn(r)); }
   }
 
-  const api = { Tracker, MotionClassifier, Front, ClusterTracker, PathTracker };
+  // Everything that happens to a frame after the detector: the Worker and the tests
+  // both run exactly this.
+  class Sensing {
+    constructor(info, opts) { this.tracker = new Tracker(info, opts); this.shake = new ShakeDetector(info); this.picker = new Picker(info); }
+    setFloor(f) { this.tracker.setFloor(f); }
+    update(f) {
+      f.base = f.target; // the detector's own single target, kept for comparison
+      f.shaking = this.shake.update(f);
+      f.still = this.shake.avg ? { avg: this.shake.avg, at: this.shake.at } : null;
+      if (f.shaking) { this.tracker.reset(); this.picker.reset(); }
+      f.tracks = f.shaking ? [] : this.tracker.update(f);
+      f.target = this.picker.pick(f.tracks);
+      return f;
+    }
+  }
+
+  const api = { Tracker, Sensing, ShakeDetector, Picker, nearLimit, MotionClassifier, Front, ClusterTracker, PathTracker };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SonarTracker = api;
 })(typeof self !== 'undefined' ? self : this);

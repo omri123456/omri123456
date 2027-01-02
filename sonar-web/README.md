@@ -32,7 +32,9 @@ Four modes show the same live measurement. The last one used is remembered, and 
 What the derived values mean:
 
 - **Confidence** is a score, not a probability. It combines echo strength over the noise, signal quality and how steadily the target is detected (or breathing quality).
-- **Detected targets** counts movers at least 0.5 m apart in range. Two people at the same distance count as one, and a wall reflection can look like a second person.
+- **Detected targets** counts separate movements, each tracked on its own (`tracker.js`) and drawn as a dashed ring on the radar. Two people at the same distance count as one, and a wall reflection can look like a second person.
+- **Under 0.4 m** means something is right at the phone. Echoes from closer than about 0.4 m pile up at the first distance that is measured, so no number is shown. Somebody further away is shown instead when there is one.
+- **Phone is moving** means every echo, walls included, is changing at once. Distances mean nothing then. Put the phone on a table, bottom edge toward the room.
 - **Latency** runs from the end of a sound block to its result, and does not include the phone's own input buffering.
 - A completely still person whose breathing can't be detected shows as "No one detected".
 

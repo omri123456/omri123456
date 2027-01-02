@@ -6,7 +6,7 @@ importScripts('tracker.js');
 const { SonarProcessor, BlockAssembler, SimScene } = self.SonarDSP;
 
 let labOn = false; // SIGNAL mode asks for scope data only while it is on screen
-let tracker = null, floor = null; // tracks, and the learned empty-room motion
+let sensing = null, floor = null; // tracks, and the learned empty-room motion
 let proc = null, asm = null, demo = null, procMs = 0, lastBlockStats = null;
 
 function emit(block) {
@@ -16,9 +16,7 @@ function emit(block) {
   lastBlockStats = { rmsDb: 10 * Math.log10(s / block.length + 1e-20), peak: pk };
   const t0 = performance.now();
   const f = proc.process(block);
-  f.tracks = tracker.update(f);
-  f.base = f.target; // the detector's own single target, kept for comparison
-  f.target = f.tracks.find((k) => k.motion !== 'machine') || f.tracks[0] || null;
+  sensing.update(f); f.still = null;
   procMs = procMs ? 0.95 * procMs + 0.05 * (performance.now() - t0) : performance.now() - t0;
   const transfer = [f.mag.buffer, f.motion.buffer, f.change.buffer];
   if (f.breath && f.breath.wave) {
@@ -42,8 +40,8 @@ function emit(block) {
 
 function configure(opts) {
   proc = new SonarProcessor(opts);
-  tracker = new self.SonarTracker.Tracker({ binRange: proc.binRange, minRange: proc.o.minRange, maxRange: proc.o.maxRange, frameRate: proc.frameRate });
-  if (floor && floor.length === proc.nBins) tracker.setFloor(floor);
+  sensing = new self.SonarTracker.Sensing({ binRange: proc.binRange, minRange: proc.o.minRange, maxRange: proc.o.maxRange, frameRate: proc.frameRate });
+  if (floor && floor.length === proc.nBins) sensing.setFloor(floor);
   asm = new BlockAssembler(proc.o.N, emit, () => proc.notifyDiscontinuity());
   postMessage({
     type: 'init',
@@ -105,8 +103,8 @@ onmessage = (e) => {
     case 'config': stopDemo(); configure(m.opts); break;
     case 'audio': if (asm) asm.push(m.data, m.start); break;
     case 'lock': if (proc) proc.setLockRange(m.range); break;
-    case 'resetBackground': if (proc) { const lr = proc.o.lockRange; proc.reset(); proc.o.lockRange = lr; tracker.reset(); } break;
-    case 'floor': floor = m.floor; if (tracker) tracker.setFloor(floor && floor.length === proc.nBins ? floor : null); break;
+    case 'resetBackground': if (proc) { const lr = proc.o.lockRange; proc.reset(); proc.o.lockRange = lr; sensing.tracker.reset(); sensing.picker.reset(); sensing.shake.reset(); } break;
+    case 'floor': floor = m.floor; if (sensing) sensing.setFloor(floor && floor.length === proc.nBins ? floor : null); break;
     case 'scene': sceneName = m.name; sceneT0 = null; break;
     case 'gain': demoGain = m.gain; break;
     case 'lab': labOn = !!m.on; break;

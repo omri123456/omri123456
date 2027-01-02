@@ -212,10 +212,10 @@
 
     // ---- CSV
     log(f, stats) {
-      const b = f.breath || (this.rows.length ? this.lastBreath : null);
+      const b = f.breath || (this.rows.length ? this.lastBreath : null), near = f.target && this.info && f.target.range <= this.info.minRange + 0.1;
       this.rows.push([
         f.t.toFixed(3), new Date().toISOString(), f.snrDb.toFixed(1), stats.micRmsDb.toFixed(1),
-        f.target ? f.target.range.toFixed(3) : '', f.target ? f.target.strength.toFixed(1) : '', f.target && f.target.motion ? f.target.motion : '',
+        f.target && !near ? f.target.range.toFixed(3) : '', f.target ? f.target.strength.toFixed(1) : '', f.shaking ? 'phone_moving' : near ? 'too_close' : f.target && f.target.motion ? f.target.motion : '',
         b ? b.range.toFixed(3) : '', b && b.rate != null ? b.rate.toFixed(2) : '',
         b ? b.quality.toFixed(3) : '', b ? b.snrDb.toFixed(1) : '',
       ].join(','));
